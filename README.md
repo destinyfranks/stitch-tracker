@@ -1,0 +1,75 @@
+# Stitch Tracker 🧶
+
+Turn a knitting pattern PDF into an interactive progress tracker. Pick your size,
+and every `80 (88, 96, 104)` in the pattern becomes just *your* number.
+
+Runs as a **web app** (any modern browser, works offline after first load) and a
+**desktop app** (Electron, for macOS / Windows / Linux) from the same code.
+
+## What it does
+
+- **Reads the PDF** in your browser (nothing is uploaded anywhere) and finds:
+  - title and designer
+  - the size list (`Sizes: XS (S, M, L)`, `To fit: 18 [20, 22] in`, …), or infers the
+    number of sizes from the size groups in the text
+  - materials, yarn, needles, gauge, finished measurements, abbreviations
+  - sections (Yoke, Body, Sleeves…), sub-headings, and every row/round/instruction
+- **Size toggle**: chips for each size, plus *My size only* (shows only your number) or
+  *All sizes* (shows the full group with yours highlighted). Hover any number to see all sizes.
+- **Hides steps that aren't for your size**, like "For sizes XL and 2XL only", or steps where
+  your size reads `–` / `0`.
+- **Progress tracking**: check off steps, “You are here” marker, per-section and overall
+  progress bars, a row counter per section, and repeat tallies (`Rep rows 1–2 27 more times`
+  → 0 / 27) that auto-complete the step when you hit the target.
+- **Materials & info** page with a size table that highlights your column.
+- **Abbreviation tooltips** (k2tog, ssk, M1L, …), merged with the pattern's own glossary.
+- **Original PDF side-by-side**: click `p.3` on any step to jump to that page (charts, photos).
+- **Edit mode** to fix anything the parser got wrong: rename sizes, edit/move/delete/add
+  steps and sections.
+- **Notes**, **backup/restore** (.json), multiple projects. Everything is saved locally
+  (IndexedDB) automatically.
+- Keyboard: <kbd>Space</kbd> finishes the current step, <kbd>+</kbd>/<kbd>−</kbd> count rows.
+
+## Run it
+
+Requires Node.js 18+.
+
+```bash
+npm install
+npm run dev            # web app at http://localhost:5173
+npm run electron:dev   # desktop app with hot reload
+npm test               # parser tests
+```
+
+### Build
+
+```bash
+npm run build          # static web app in dist/ — host anywhere (Netlify, GitHub Pages, …)
+npm run dist:mac       # .dmg   (run on a Mac)
+npm run dist:win       # .exe installer (run on Windows)
+npm run dist:linux     # .AppImage
+```
+
+The desktop build also adds “Open with Stitch Tracker” for PDFs and a
+**File › Open Pattern PDF…** menu (Ctrl/Cmd+O).
+
+## How the parser works
+
+| File | Job |
+| --- | --- |
+| `src/lib/extract.ts` | Rebuilds reading-order lines from pdf.js text items (font size, bold, spacing, two-column pages), and strips page numbers and repeated headers/footers. |
+| `src/lib/parse.ts` | Detects headings by size/weight/caps, splits front-matter (materials, gauge…) from sections, and turns paragraphs into steps (`Row 3 (WS):`, `Rnds 5–8:`, `Next rnd:`, repeats). |
+| `src/lib/sizes.ts` | Finds size groups `V (V, V…)` / `V [V, V…]` with the right number of values and resolves them per size. |
+| `src/lib/progress.ts` | Progress math, repeat targets, “current step”. |
+
+Debug a PDF from the command line:
+
+```bash
+npm run parse -- path/to/pattern.pdf
+```
+
+### Limitations
+
+- Scanned (image-only) PDFs have no text to read. Use a PDF with selectable text.
+- Charts are not converted into rows. Use the PDF panel next to the steps.
+- Unusual layouts may need a few fixes in **Edit** mode.

@@ -1,0 +1,64 @@
+/** A single visual line of text reconstructed from the PDF. */
+export interface Line {
+  text: string;
+  page: number;      // 1-based
+  size: number;      // font height in PDF units
+  y: number;         // baseline y (top of page = larger)
+  gapBefore: number; // vertical distance from previous line on the same page (0 for first)
+  bold: boolean;
+}
+
+export type StepKind = 'row' | 'instruction' | 'repeat' | 'heading';
+
+export interface Step {
+  id: string;
+  kind: StepKind;
+  /** e.g. "Row 1 (RS)", "Rnds 5–8", "Next row" */
+  label?: string;
+  /** Instruction text; may contain size groups like `80 (88, 96)` that get resolved per size. */
+  text: string;
+  page: number;
+}
+
+export interface Section {
+  id: string;
+  title: string;
+  steps: Step[];
+}
+
+export interface InfoBlock {
+  title: string;
+  lines: string[];
+}
+
+export interface Pattern {
+  title: string;
+  designer?: string;
+  sizes: string[];
+  /** Front-matter blocks such as Materials, Gauge, Finished Measurements, Notes. */
+  info: InfoBlock[];
+  sections: Section[];
+  pageCount: number;
+  fileName: string;
+}
+
+export interface Progress {
+  sizeIndex: number;
+  /** true = show only the chosen size's numbers; false = show all sizes with the chosen one highlighted */
+  focusSize: boolean;
+  done: Record<string, boolean>;
+  /** row counter per section */
+  counters: Record<string, number>;
+  /** repeat tallies per step */
+  repeats: Record<string, number>;
+  activeSection?: string;
+  notes: string;
+}
+
+export interface Project {
+  id: string;
+  pattern: Pattern;
+  progress: Progress;
+  createdAt: number;
+  updatedAt: number;
+}
