@@ -143,8 +143,8 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
             <div className="controls">
               {units && (
                 <div className="seg" role="group" aria-label="Units">
-                  <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setProgress({ units: 'metric' })}>Centimeters</button>
-                  <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setProgress({ units: 'imperial' })}>Inches</button>
+                  <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setProgress({ units: 'metric' })}><span className="long">Centimeters</span><span className="short" aria-hidden="true">cm</span></button>
+                  <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setProgress({ units: 'imperial' })}><span className="long">Inches</span><span className="short" aria-hidden="true">in</span></button>
                 </div>
               )}
               {pattern.sizes.length > 1 && (
