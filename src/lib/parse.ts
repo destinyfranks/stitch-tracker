@@ -137,7 +137,8 @@ function toBlocks(lines: Line[], body: number, startIndex: number, bodyFont?: st
     // under "Materials"/"Notions" each line is a list item unless it obviously continues the last one
     const listBlock = /material|notion|suppl|you will need|tools|equipment|accessor/i.test(blocks[blocks.length - 1].heading?.text ?? '');
     const listItem = listBlock && prev && /^[A-Z0-9]/.test(l.text) && !/[,&/]$|\b(?:and|or|of|with)$/i.test(prev.text);
-    const continues = !listItem && prev && !/[.!?:)]$/.test(prev.text) && /^[a-z0-9(]/.test(l.text) && l.gapBefore < l.size * 1.6 && !ROW_LABEL_RE.test(l.text);
+    const afterLeadIn = prev && /:$/.test(prev.text) && !ROW_LABEL_ONLY_RE.test(prev.text) && /^[A-Z]/.test(l.text);
+    const continues = !listItem && !afterLeadIn && prev && !/[.!?:)]$/.test(prev.text) && /^[a-z0-9(]/.test(l.text) && l.gapBefore < l.size * 1.6 && !ROW_LABEL_RE.test(l.text);
     const prevShort = prev && !continues && (lineIsShort(prev, lines) || (prev.text.length < (maxLen.get(prev.page) ?? 80) * 0.7 && /[.:!)\]]$/.test(prev.text)));
     const newPara =
       !cur ||
@@ -145,6 +146,7 @@ function toBlocks(lines: Line[], body: number, startIndex: number, bodyFont?: st
       (prev && prev.page !== l.page && /[.:]$/.test(prev.text)) ||
       ROW_LABEL_RE.test(l.text) ||
       listItem ||
+      afterLeadIn ||
       l.text.includes('\t') ||
       (prev && prev.text.includes('\t')) ||
       INFO_KV_RE.test(l.text) ||
@@ -189,7 +191,20 @@ function toStep(p: Para): Step[] {
   if (m && /\d|next|set|found|dec|inc|button|turn|short|…/i.test(m[1])) {
     return [{ id: uid('s'), kind: isRepeat(m[2]) ? 'repeat' : 'row', label: m[1].replace(/\s+/g, ' ').trim(), text: m[2].trim(), page: p.page }];
   }
-  return splitLong(p.text).map((t) => ({ id: uid('s'), kind: isRepeat(t) ? 'repeat' : 'instruction', text: t, page: p.page }));
+  return splitLong(p.text).map((t) => ({ id: uid('s'), kind: isNarration(t) ? 'text' : isRepeat(t) ? 'repeat' : 'instruction', text: t, page: p.page }));
+}
+
+/**
+ * Guidance rather than something to do: lead-ins ("Time to decrease to shape the neckline:"),
+ * signposts ("End of the decreasing.", "Time to split your knit.") and checks
+ * ("You should now be left with 54 sts."). Shown as text, not as a checklist step.
+ */
+export function isNarration(t: string) {
+  const s = t.trim();
+  if (/:$/.test(s) && s.length < 160) return true;
+  if (/^\(.*\)$/.test(s)) return true; // "(So 3 knits and 3 purls on each side) (see image)"
+  if (/^(?:time to|end of|now (?:it'?s|we|you)|let'?s|this (?:part|section) |you should (?:now )?(?:be left with|have)|at this point|from here)/i.test(s)) return true;
+  return false;
 }
 
 function isRepeat(t: string) {

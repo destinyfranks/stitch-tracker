@@ -283,6 +283,7 @@ function StepItem({ step, view, applies, isCurrent, onToggle, onTally, onPage }:
 }) {
   const { pattern, progress } = view.project;
   if (step.kind === 'heading') return <li className="step-heading"><h3>{step.text}</h3></li>;
+  if (step.kind === 'text') return <li className="step-text"><p><T view={view} text={step.text} /></p></li>;
   if (step.kind === 'note') {
     return (
       <li className="step-note">
@@ -333,6 +334,8 @@ function EditStep({ step, onChange, onDelete, onAddBelow, onMove }: {
           <option value="row">Row / round</option>
           <option value="repeat">Repeat</option>
           <option value="heading">Sub-heading</option>
+          <option value="text">Text (not a step)</option>
+          <option value="note">Note</option>
         </select>
         {step.kind !== 'heading' && (
           <input placeholder="Label (e.g. Row 3 (RS))" value={step.label ?? ''} onChange={(e) => onChange({ label: e.target.value || undefined })} aria-label="Step label" />

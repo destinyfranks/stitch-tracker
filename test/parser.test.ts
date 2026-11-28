@@ -130,6 +130,10 @@ describe('PDF parsing', () => {
     expect(body.find((s) => s.text.startsWith('If you want it longer'))?.kind).toBe('note');
     expect(body.some((s) => s.kind === 'heading' && s.text === 'Right panel')).toBe(true);
     expect(body.find((s) => s.label === 'RW21/23/25')?.kind).toBe('row');
+    // guidance is text, not a step — and a lead-in is split from the action after it
+    expect(body.find((s) => s.text === 'Time to decrease to shape the neckline:')?.kind).toBe('text');
+    expect(body.find((s) => s.text === 'Place st m in the first st.')?.kind).toBe('instruction');
+    expect(body.find((s) => s.text === 'End of the decreasing.')?.kind).toBe('text');
     // size-limited blocks
     const band = p.sections[1].steps.filter((s) => s.kind === 'row');
     expect(band.map((s) => s.onlyFor)).toEqual([['XS', 'S', 'M'], ['L', 'XL', '2XL']]);
@@ -143,6 +147,14 @@ describe('PDF parsing', () => {
     // wrapped cells "48 - 36 / 19 -" + "14" are joined; tables merged to 6 sizes
     const circ = p.info.flatMap((b) => b.lines).find((l) => l.startsWith('Sleeve circ.'))!;
     expect(circ.split('\t')).toEqual(['Sleeve circ.', '48 - 36 / 19 - 14', '48 - 36 / 19 - 14', '50 - 38 / 20 - 15', '50 - 38 / 20 - 15', '52 - 40 / 20 - 16', '52 - 40 / 20 - 16']);
+  });
+
+  it('recognises guidance lines', async () => {
+    const { isNarration } = await import('../src/lib/parse');
+    for (const t of ['Time to split your knit. :-)', 'To attach the fluffy parts to the cardigan:', 'You should now be left with 54 sts.', '(So 3 knits and 3 purls on each side) (see image)'])
+      expect(isNarration(t), t).toBe(true);
+    for (const t of ['Cast on 110 sts.', 'Repeat for the left front panel.', 'Sew buttons onto right panel ribbing.'])
+      expect(isNarration(t), t).toBe(false);
   });
 
   it('treats XXL and 2XL as the same size', () => {

@@ -22,7 +22,7 @@ export function repeatTarget(resolved: string): number | undefined {
   return undefined;
 }
 
-export const isCheckable = (s: Step) => s.kind !== 'heading' && s.kind !== 'note';
+export const isCheckable = (s: Step) => s.kind !== 'heading' && s.kind !== 'note' && s.kind !== 'text';
 
 /** Does this step apply to the chosen size (size-limited block, "XS/S/M:" prefix, "-" values…)? */
 export function stepApplies(step: Step, sizes: string[], sizeIndex: number) {

@@ -17,7 +17,7 @@ export interface Line {
 
 export interface Cell { x: number; end: number; text: string }
 
-export type StepKind = 'row' | 'instruction' | 'repeat' | 'heading' | 'note';
+export type StepKind = 'row' | 'instruction' | 'repeat' | 'heading' | 'note' | 'text';
 
 export interface Step {
   id: string;

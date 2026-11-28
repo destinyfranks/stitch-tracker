@@ -216,6 +216,8 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
 .page-link:hover { background: var(--band); color: var(--ink); }
 .step-heading { padding: 18px 2px 4px; }
 .step-heading h3 { font-size: 1.15rem; }
+.step-text { padding: 10px 4px 2px; color: var(--ink-2); }
+.step-text p { max-width: 68ch; }
 .step-note { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; padding: 10px 16px; color: var(--ink-2); font-size: 0.95rem; }
 .note-mark { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted); display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; font-style: italic; margin-top: 2px; margin-left: 2px; }
 .step .label mark.sz { background: transparent; padding: 0; color: inherit; }
