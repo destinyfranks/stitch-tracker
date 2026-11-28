@@ -37,8 +37,8 @@ function createWindow() {
     width: 1280,
     height: 860,
     minWidth: 380,
-    title: 'Stitch Tracker',
-    backgroundColor: '#faf7f2',
+    title: 'Pattern Interpreter',
+    backgroundColor: '#f4f1ea',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
   win.loadURL(DEV_URL || 'app://stitch/index.html');

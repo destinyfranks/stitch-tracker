@@ -1,5 +1,6 @@
 import { Fragment, memo } from 'react';
 import { isNotApplicable, segment } from '../lib/sizes';
+import { applyUnits, type Units } from '../lib/units';
 
 interface Props {
   text: string;
@@ -8,11 +9,48 @@ interface Props {
   /** true: show only the chosen size's value. false: show all values with the chosen one highlighted. */
   focus: boolean;
   glossary?: Record<string, string>;
+  /** show only centimeter or inch measurements where the pattern gives both */
+  units?: Units;
 }
 
 /** Renders pattern text with per-size numbers resolved and abbreviations explained on hover. */
-export const SizeText = memo(function SizeText({ text, sizes, sizeIndex, focus, glossary }: Props) {
+export const SizeText = memo(function SizeText({ text, sizes, sizeIndex, focus, glossary, units }: Props) {
   const segs = segment(text, sizes.length);
+  if (focus) {
+    // Resolve to the chosen size with markers around size values, then pick units on the
+    // whole sentence (pairs like 36" / 91.5 cm span several size groups), then render.
+    const sizeSegs = segs.filter((s) => s.kind === 'size');
+    let marked = segs
+      .map((s) => {
+        if (s.kind === 'text') return s.text;
+        const v = s.values![sizeIndex] ?? '';
+        return '\uE000' + (isNotApplicable(v) ? '—' : v) + '\uE001';
+      })
+      .join('');
+    if (units) marked = applyUnits(marked, units);
+    const parts: { mark: boolean; text: string }[] = [];
+    let on = false;
+    let buf = '';
+    for (const ch of marked) {
+      if (ch === '\uE000' || ch === '\uE001') {
+        const next = ch === '\uE000';
+        if (next !== on) { if (buf) parts.push({ mark: on, text: buf }); buf = ''; on = next; }
+      } else buf += ch;
+    }
+    if (buf) parts.push({ mark: on, text: buf });
+    const marks = parts.filter((p) => p.mark).length;
+    let m = 0;
+    return (
+      <>
+        {parts.map((p, i) => {
+          if (!p.mark) return <Gloss key={i} text={p.text} glossary={glossary} />;
+          const seg = marks === sizeSegs.length ? sizeSegs[m++] : undefined;
+          const title = seg ? `All sizes — ${sizes.map((n, j) => `${n}: ${seg.values![j]}`).join('  ·  ')}` : undefined;
+          return <mark key={i} className={'sz' + (p.text === '—' ? ' sz-na' : '')} title={title}>{p.text}</mark>;
+        })}
+      </>
+    );
+  }
   return (
     <>
       {segs.map((s, i) => {

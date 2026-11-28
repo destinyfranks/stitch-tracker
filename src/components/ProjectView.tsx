@@ -5,7 +5,8 @@ import { Counter } from './Counter';
 import { PdfPane } from './PdfPane';
 import { abbreviationPairs, buildGlossary } from '../lib/glossary';
 import { appliesToSize, parseSizeList, segment } from '../lib/sizes';
-import { nextStep, overallStats, repeatTarget, resolved, sectionStats } from '../lib/progress';
+import { nextStep, repeatTarget, resolved, sectionStats } from '../lib/progress';
+import { applyUnits, hasBothSystems, pairOrder, pickUnitLines, type PairOrder, type Units } from '../lib/units';
 import { uid } from '../lib/parse';
 
 interface Props {
@@ -17,7 +18,10 @@ interface Props {
 }
 
 const INFO = '__info';
+const SIZING = '__sizing';
+const MATERIALS = '__materials';
 const NOTES = '__notes';
+const PAGES: Record<string, string> = { [INFO]: 'Introduction', [SIZING]: 'Sizing', [MATERIALS]: 'Required Materials', [NOTES]: 'My notes' };
 
 export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props) {
   const { pattern, progress } = project;
@@ -26,10 +30,13 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
   const [pdfPage, setPdfPage] = useState(1);
   const [hideOther, setHideOther] = useState(true);
   const glossary = useMemo(() => buildGlossary(pattern.info), [pattern.info]);
+  const allText = useMemo(() => [...pattern.info.flatMap((b) => b.lines), ...pattern.sections.flatMap((s) => s.steps.map((st) => st.text))], [pattern]);
+  const showUnits = useMemo(() => hasBothSystems(allText), [allText]);
+  const order = useMemo(() => pairOrder(allText), [allText]);
+  const units: Units | undefined = showUnits ? progress.units ?? 'metric' : undefined;
 
-  const active = progress.activeSection ?? pattern.sections[0]?.id ?? INFO;
+  const active = progress.activeSection ?? INFO;
   const section = pattern.sections.find((s) => s.id === active);
-  const overall = overallStats(pattern, progress);
   const current = section ? nextStep(section, pattern, progress) : undefined;
 
   const update = useCallback(
@@ -41,6 +48,7 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
     update((p) => { p.progress.done[id] = value ?? !p.progress.done[id]; return p; });
   const setCounter = (n: number) => section && update((p) => { p.progress.counters[section.id] = n; return p; });
   const editPattern = (fn: (pat: Project['pattern']) => void) => update((p) => { fn(p.pattern); return p; });
+  const go = (id: string) => { setProgress({ activeSection: id }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   // Keyboard: space/enter = finish current step, +/- = row counter
   const stateRef = useRef({ current, section, progress });
@@ -74,168 +82,180 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  const view: ViewCtx = { project, glossary, units, order };
+  const pageTitle = section ? section.title : PAGES[active] ?? 'Introduction';
+  const firstOpen = pattern.sections.find((s) => sectionStats(s, pattern, progress).pct < 1) ?? pattern.sections[0];
+
   return (
     <div className={'project' + (showPdf ? ' with-pdf' : '')}>
-      <header className="project-head">
-        <button className="btn ghost sm" onClick={onBack} aria-label="Back to projects">‹ Projects</button>
-        <div className="project-title">
+      <div className="project-top">
+        <button className="back" onClick={onBack}>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3m4-4L3 8l4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          Back to my projects
+        </button>
+        <div className="title-row">
           {editing ? (
             <input className="title-input" value={pattern.title} onChange={(e) => editPattern((p) => { p.title = e.target.value; })} aria-label="Pattern title" />
           ) : (
             <h1>{pattern.title}</h1>
           )}
-          {pattern.designer && <span className="muted small">by {pattern.designer}</span>}
+          {pattern.designer && <span className="byline">by {pattern.designer}</span>}
+          <span className="spacer" />
+          <div className="head-actions">
+            <button className={'text-btn' + (showPdf ? ' on' : '')} onClick={() => setShowPdf((v) => !v)} aria-pressed={showPdf}>View PDF</button>
+            <button className={'text-btn' + (editing ? ' on' : '')} onClick={() => setEditing((v) => !v)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</button>
+            <details className="menu">
+              <summary className="text-btn" aria-label="More actions">•••</summary>
+              <div className="menu-pop">
+                <button onClick={exportBackup}>Export backup (.json)</button>
+                {pdf && <button onClick={() => { if (confirm('Re-read the PDF with the latest version of the reader? Your size and notes are kept, but checkmarks, counters and edits are reset.')) onReparse(); }}>Re-read PDF</button>}
+                <button onClick={() => { if (confirm('Clear all checkmarks, counters and tallies for this project?')) setProgress({ done: {}, counters: {}, repeats: {} }); }}>Reset progress</button>
+              </div>
+            </details>
+          </div>
         </div>
-        <div className="overall" title={`${overall.done} of ${overall.total} steps`}>
-          <span className="bar"><span style={{ width: `${overall.pct * 100}%` }} /></span>
-          <span className="small">{Math.round(overall.pct * 100)}%</span>
-        </div>
-        <div className="head-actions">
-          <button className={'btn sm ' + (showPdf ? 'primary' : 'ghost')} onClick={() => setShowPdf((v) => !v)} aria-pressed={showPdf}>PDF</button>
-          <button className={'btn sm ' + (editing ? 'primary' : 'ghost')} onClick={() => setEditing((v) => !v)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</button>
-          <details className="menu">
-            <summary className="btn ghost sm" aria-label="More actions">•••</summary>
-            <div className="menu-pop">
-              <button onClick={exportBackup}>Export backup (.json)</button>
-              {pdf && <button onClick={() => { if (confirm('Re-read the PDF with the latest version of the reader? Your size and notes are kept, but checkmarks, counters and edits are reset.')) onReparse(); }}>Re-read PDF</button>}
-              <button onClick={() => { if (confirm('Clear all checkmarks, counters and tallies for this project?')) setProgress({ done: {}, counters: {}, repeats: {} }); }}>Reset progress</button>
-            </div>
-          </details>
-        </div>
-      </header>
-
-      <SizeBar
-        sizes={pattern.sizes}
-        sizeIndex={progress.sizeIndex}
-        focus={progress.focusSize}
-        editing={editing}
-        onSize={(i) => setProgress({ sizeIndex: i })}
-        onFocus={(f) => setProgress({ focusSize: f })}
-        onRename={(sizes) => editPattern((p) => { p.sizes = sizes; })}
-      />
+        <p className="lede">{pattern.sizes.length > 1 ? 'Select a size to tailor instructions to you.' : 'One size — follow along step by step.'}</p>
+        {editing && <SizeEditor sizes={pattern.sizes} onRename={(sizes) => editPattern((p) => { p.sizes = sizes; })} />}
+      </div>
 
       <div className="project-body">
-        <nav className="sidebar" aria-label="Sections">
-          <button className={'nav-item' + (active === INFO ? ' active' : '')} onClick={() => setProgress({ activeSection: INFO })}>
-            <span>Introduction</span>
-          </button>
-          <div className="nav-label muted small">Sections</div>
-          {pattern.sections.map((s) => {
-            const st = sectionStats(s, pattern, progress);
-            const complete = st.total > 0 && st.done === st.total;
-            return (
-              <button key={s.id} className={'nav-item' + (active === s.id ? ' active' : '') + (complete ? ' complete' : '')} onClick={() => setProgress({ activeSection: s.id })}>
-                <span className="nav-title">{complete ? '✓ ' : ''}{s.title}</span>
-                <span className="nav-meta small muted">{st.done}/{st.total}</span>
-                <span className="bar thin"><span style={{ width: `${st.pct * 100}%` }} /></span>
-              </button>
-            );
-          })}
-          {editing && (
-            <button className="btn ghost sm add" onClick={() => editPattern((p) => { const s: Section = { id: uid('sec'), title: 'New section', steps: [] }; p.sections.push(s); })}>+ Add section</button>
-          )}
-          <button className={'nav-item' + (active === NOTES ? ' active' : '')} onClick={() => setProgress({ activeSection: NOTES })}>
-            <span>My notes</span>
-          </button>
+        <nav className="sidebar" aria-label="Pattern sections">
+          {[INFO, SIZING, MATERIALS].map((id) => (
+            <button key={id} className={'nav-item' + (active === id ? ' active' : '')} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>
+              {PAGES[id]}
+            </button>
+          ))}
+          <button className={'nav-item' + (section ? ' active' : '')} onClick={() => firstOpen && go(firstOpen.id)}>Instructions</button>
+          <ul className="nav-sections">
+            {pattern.sections.map((s) => {
+              const st = sectionStats(s, pattern, progress);
+              return (
+                <li key={s.id}>
+                  <button className={'nav-sub' + (active === s.id ? ' active' : '')} aria-current={active === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
+                    <ProgressRing pct={st.pct} />
+                    <span>{s.title}</span>
+                    <span className="sr-only">{st.done} of {st.total} steps done</span>
+                  </button>
+                </li>
+              );
+            })}
+            {editing && (
+              <li><button className="text-btn add" onClick={() => editPattern((p) => { const s: Section = { id: uid('sec'), title: 'New section', steps: [] }; p.sections.push(s); })}>+ Add section</button></li>
+            )}
+          </ul>
+          <button className={'nav-item' + (active === NOTES ? ' active' : '')} onClick={() => go(NOTES)}>My notes</button>
         </nav>
 
-        <main className="steps-col">
-          {active === INFO && (
-            <IntroView
-              project={project}
-              glossary={glossary}
-              onToggleNeed={(key) => toggle(key)}
-              onStart={() => pattern.sections[0] && setProgress({ activeSection: pattern.sections[0].id })}
-            />
-          )}
-          {active === NOTES && (
-            <div className="notes">
-              <h2>My notes</h2>
-              <textarea value={progress.notes} onChange={(e) => setProgress({ notes: e.target.value })} placeholder="Modifications, yarn dye lot, where you left off…" rows={14} />
+        <main className="main">
+          <div className="main-head">
+            {section && editing ? (
+              <input className="section-input" value={section.title} aria-label="Section title" onChange={(e) => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.title = e.target.value; })} />
+            ) : (
+              <h2>{pageTitle}</h2>
+            )}
+            <div className="controls">
+              {units && (
+                <div className="seg" role="group" aria-label="Units">
+                  <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setProgress({ units: 'metric' })}>Centimeters</button>
+                  <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setProgress({ units: 'imperial' })}>Inches</button>
+                </div>
+              )}
+              {pattern.sizes.length > 1 && (
+                <label className="size-select">
+                  <span className="sr-only">Size</span>
+                  <select value={progress.sizeIndex} onChange={(e) => setProgress({ sizeIndex: Number(e.target.value) })}>
+                    {pattern.sizes.map((s, i) => <option key={i} value={i}>Size {s}</option>)}
+                  </select>
+                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </label>
+              )}
             </div>
-          )}
-          {section && (
-            <>
-              <div className="section-head">
-                {editing ? (
-                  <div className="row-gap grow">
-                    <input className="grow" value={section.title} aria-label="Section title" onChange={(e) => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.title = e.target.value; })} />
-                    <button className="btn ghost sm danger" onClick={() => {
-                      if (!confirm(`Delete section “${section.title}”?`)) return;
-                      update((p) => { p.pattern.sections = p.pattern.sections.filter((s) => s.id !== section.id); p.progress.activeSection = p.pattern.sections[0]?.id ?? INFO; return p; });
-                    }}>Delete section</button>
-                  </div>
-                ) : (
-                  <h2>{section.title}</h2>
-                )}
-                {!editing && (
-                  <label className="switch small">
-                    <input type="checkbox" checked={hideOther} onChange={(e) => setHideOther(e.target.checked)} />
-                    Hide steps for other sizes
-                  </label>
-                )}
-              </div>
+          </div>
 
-              <ol className="steps">
-                {section.steps.map((step, i) => {
-                  const applies = appliesToSize(step.text, pattern.sizes, progress.sizeIndex);
-                  if (!applies && hideOther && !editing) return null;
-                  return editing ? (
-                    <EditStep
-                      key={step.id}
-                      step={step}
-                      onChange={(patch) => editPattern((p) => { Object.assign(p.sections.find((s) => s.id === section.id)!.steps[i], patch); })}
-                      onDelete={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.splice(i, 1); })}
-                      onAddBelow={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.splice(i + 1, 0, { id: uid('s'), kind: 'instruction', text: '', page: step.page }); })}
-                      onMove={(d) => editPattern((p) => {
-                        const steps = p.sections.find((s) => s.id === section.id)!.steps;
-                        const j = i + d;
-                        if (j < 0 || j >= steps.length) return;
-                        [steps[i], steps[j]] = [steps[j], steps[i]];
-                      })}
-                    />
+          <div className="panel">
+            {active === INFO && <IntroPage view={view} onStart={() => firstOpen && go(firstOpen.id)} />}
+            {active === SIZING && <SizingPage view={view} />}
+            {active === MATERIALS && <MaterialsPage view={view} onToggleNeed={(key) => toggle(key)} />}
+            {active === NOTES && (
+              <textarea className="notes" value={progress.notes} onChange={(e) => setProgress({ notes: e.target.value })} placeholder="Modifications, yarn dye lot, where you left off…" rows={14} aria-label="My notes" />
+            )}
+            {section && (
+              <>
+                <div className="section-tools">
+                  {editing ? (
+                    <button className="text-btn danger" onClick={() => {
+                      if (!confirm(`Delete section “${section.title}”?`)) return;
+                      update((p) => { p.pattern.sections = p.pattern.sections.filter((s) => s.id !== section.id); p.progress.activeSection = INFO; return p; });
+                    }}>Delete section</button>
                   ) : (
-                    <StepItem
-                      key={step.id}
-                      step={step}
-                      project={project}
-                      glossary={glossary}
-                      applies={applies}
-                      isCurrent={current?.id === step.id}
-                      onToggle={() => toggle(step.id)}
-                      onTally={(n) => update((p) => {
-                        p.progress.repeats[step.id] = n;
-                        const target = repeatTarget(resolved(step, p.pattern, p.progress.sizeIndex));
-                        if (target !== undefined && n >= target) p.progress.done[step.id] = true;
-                        return p;
-                      })}
-                      onPage={() => openPage(step.page)}
-                    />
-                  );
-                })}
-                {editing && (
-                  <li>
-                    <button className="btn ghost sm add" onClick={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.push({ id: uid('s'), kind: 'instruction', text: '', page: 1 }); })}>+ Add step</button>
-                  </li>
+                    <>
+                      <span className="muted small">{(() => { const st = sectionStats(section, pattern, progress); return `${st.done} of ${st.total} steps done`; })()}</span>
+                      <label className="switch small">
+                        <input type="checkbox" checked={hideOther} onChange={(e) => setHideOther(e.target.checked)} />
+                        Hide steps for other sizes
+                      </label>
+                    </>
+                  )}
+                </div>
+                <ol className="steps">
+                  {section.steps.map((step, i) => {
+                    const applies = appliesToSize(step.text, pattern.sizes, progress.sizeIndex);
+                    if (!applies && hideOther && !editing) return null;
+                    return editing ? (
+                      <EditStep
+                        key={step.id}
+                        step={step}
+                        onChange={(patch) => editPattern((p) => { Object.assign(p.sections.find((s) => s.id === section.id)!.steps[i], patch); })}
+                        onDelete={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.splice(i, 1); })}
+                        onAddBelow={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.splice(i + 1, 0, { id: uid('s'), kind: 'instruction', text: '', page: step.page }); })}
+                        onMove={(d) => editPattern((p) => {
+                          const steps = p.sections.find((s) => s.id === section.id)!.steps;
+                          const j = i + d;
+                          if (j < 0 || j >= steps.length) return;
+                          [steps[i], steps[j]] = [steps[j], steps[i]];
+                        })}
+                      />
+                    ) : (
+                      <StepItem
+                        key={step.id}
+                        step={step}
+                        view={view}
+                        applies={applies}
+                        isCurrent={current?.id === step.id}
+                        onToggle={() => toggle(step.id)}
+                        onTally={(n) => update((p) => {
+                          p.progress.repeats[step.id] = n;
+                          const target = repeatTarget(resolved(step, p.pattern, p.progress.sizeIndex));
+                          if (target !== undefined && n >= target) p.progress.done[step.id] = true;
+                          return p;
+                        })}
+                        onPage={() => openPage(step.page)}
+                      />
+                    );
+                  })}
+                  {editing && (
+                    <li>
+                      <button className="text-btn add" onClick={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.push({ id: uid('s'), kind: 'instruction', text: '', page: 1 }); })}>+ Add step</button>
+                    </li>
+                  )}
+                </ol>
+                {!editing && sectionStats(section, pattern, progress).pct === 1 && (
+                  <div className="celebrate">
+                    <strong>{section.title} complete!</strong>
+                    {(() => {
+                      const next = pattern.sections[pattern.sections.indexOf(section) + 1];
+                      return next ? <button className="btn primary sm" onClick={() => go(next.id)}>Continue to {next.title}</button> : <span>That’s the whole pattern. 🎉</span>;
+                    })()}
+                  </div>
                 )}
-              </ol>
-              {!editing && sectionStats(section, pattern, progress).pct === 1 && (
-                <div className="celebrate">
-                  <strong>{section.title} complete!</strong>
-                  {(() => {
-                    const idx = pattern.sections.indexOf(section);
-                    const next = pattern.sections[idx + 1];
-                    return next ? <button className="btn primary sm" onClick={() => setProgress({ activeSection: next.id })}>Continue to {next.title} ›</button> : <span> That's the whole pattern. 🎉</span>;
-                  })()}
-                </div>
-              )}
-              {!editing && (
-                <div className="dock">
-                  <Counter value={progress.counters[section.id] ?? 0} onChange={setCounter} label="Row counter" />
-                  <span className="muted small kbd-hint">Space: finish step · +/−: count rows</span>
-                </div>
-              )}
-            </>
+              </>
+            )}
+          </div>
+          {section && !editing && (
+            <div className="dock">
+              <Counter value={progress.counters[section.id] ?? 0} onChange={setCounter} label="Row counter" />
+              <span className="muted small kbd-hint">Space: finish step · +/−: count rows</span>
+            </div>
           )}
         </main>
 
@@ -245,44 +265,43 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
   );
 }
 
-function SizeBar({ sizes, sizeIndex, focus, editing, onSize, onFocus, onRename }: {
-  sizes: string[]; sizeIndex: number; focus: boolean; editing: boolean;
-  onSize: (i: number) => void; onFocus: (f: boolean) => void; onRename: (s: string[]) => void;
-}) {
-  const [draft, setDraft] = useState(sizes.join(', '));
-  useEffect(() => setDraft(sizes.join(', ')), [sizes]);
-  if (editing) {
-    return (
-      <div className="sizebar">
-        <label className="small grow">
-          Sizes (comma separated, smallest first — the count must match the numbers in parentheses)
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { const s = draft.split(',').map((x) => x.trim()).filter(Boolean); if (s.length) onRename(s); }} />
-        </label>
-      </div>
-    );
-  }
-  if (sizes.length < 2) return <div className="sizebar"><span className="muted small">One size</span></div>;
+interface ViewCtx { project: Project; glossary: Record<string, string>; units?: Units; order: PairOrder }
+
+/** Pattern text for the chosen size and units. */
+function T({ view, text }: { view: ViewCtx; text: string }) {
+  const { pattern, progress } = view.project;
+  return <SizeText text={text} sizes={pattern.sizes} sizeIndex={progress.sizeIndex} focus glossary={view.glossary} units={view.units} />;
+}
+
+function ProgressRing({ pct }: { pct: number }) {
+  const r = 9;
+  const c = 2 * Math.PI * r;
+  const done = pct >= 1;
   return (
-    <div className="sizebar">
-      <span className="small muted">Size</span>
-      <div className="chips" role="radiogroup" aria-label="Size">
-        {sizes.map((s, i) => (
-          <button key={i} role="radio" aria-checked={i === sizeIndex} className={'chip' + (i === sizeIndex ? ' on' : '')} onClick={() => onSize(i)}>{s}</button>
-        ))}
-      </div>
-      <div className="seg" role="group" aria-label="Number display">
-        <button className={focus ? 'on' : ''} aria-pressed={focus} onClick={() => onFocus(true)}>My size only</button>
-        <button className={!focus ? 'on' : ''} aria-pressed={!focus} onClick={() => onFocus(false)}>All sizes</button>
-      </div>
-    </div>
+    <svg className={'ring' + (done ? ' done' : '')} width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+      <circle cx="11" cy="11" r={r} className="ring-track" />
+      {pct > 0 && !done && <circle cx="11" cy="11" r={r} className="ring-fill" strokeDasharray={`${c * pct} ${c}`} transform="rotate(-90 11 11)" />}
+      {done && <path d="M7 11.5l2.6 2.6L15 8.6" className="ring-check" />}
+    </svg>
   );
 }
 
-function StepItem({ step, project, glossary, applies, isCurrent, onToggle, onTally, onPage }: {
-  step: Step; project: Project; glossary: Record<string, string>; applies: boolean; isCurrent: boolean;
+function SizeEditor({ sizes, onRename }: { sizes: string[]; onRename: (s: string[]) => void }) {
+  const [draft, setDraft] = useState(sizes.join(', '));
+  useEffect(() => setDraft(sizes.join(', ')), [sizes]);
+  return (
+    <label className="size-editor small">
+      Sizes (comma separated, smallest first — the count must match the numbers in parentheses)
+      <input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { const s = draft.split(',').map((x) => x.trim()).filter(Boolean); if (s.length) onRename(s); }} />
+    </label>
+  );
+}
+
+function StepItem({ step, view, applies, isCurrent, onToggle, onTally, onPage }: {
+  step: Step; view: ViewCtx; applies: boolean; isCurrent: boolean;
   onToggle: () => void; onTally: (n: number) => void; onPage: () => void;
 }) {
-  const { pattern, progress } = project;
+  const { pattern, progress } = view.project;
   if (step.kind === 'heading') return <li className="step-heading"><h3>{step.text}</h3></li>;
   const done = !!progress.done[step.id];
   const tally = progress.repeats[step.id] ?? 0;
@@ -291,13 +310,13 @@ function StepItem({ step, project, glossary, applies, isCurrent, onToggle, onTal
   return (
     <li id={`step-${step.id}`} className={['step', done && 'done', isCurrent && 'current', !applies && 'na'].filter(Boolean).join(' ')}>
       <button className="check" role="checkbox" aria-checked={done} onClick={(e) => { onToggle(); if (e.detail > 0) e.currentTarget.blur(); /* mouse click: let Space go back to "finish current step" */ }} disabled={!applies} aria-label={done ? 'Mark not done' : 'Mark done'}>
-        {done ? '✓' : ''}
+        {done && <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.6 2.6L11 4.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
       </button>
       <div className="step-body" onClick={(e) => { if (applies && !(e.target as HTMLElement).closest('button, abbr')) onToggle(); }}>
         {isCurrent && <span className="here">You are here</span>}
         {step.label && <span className="label">{step.label}</span>}
         <span className="text">
-          <SizeText text={step.text} sizes={pattern.sizes} sizeIndex={progress.sizeIndex} focus={progress.focusSize} glossary={glossary} />
+          <T view={view} text={step.text} />
         </span>
         {!applies && <span className="na-tag small">Not for size {sizeLabel}</span>}
         {step.kind === 'repeat' && applies && (
@@ -361,27 +380,58 @@ function splitItems(line: string): string[] {
   return out;
 }
 
-function IntroView({ project, glossary, onToggleNeed, onStart }: {
-  project: Project; glossary: Record<string, string>; onToggleNeed: (key: string) => void; onStart: () => void;
-}) {
-  const { pattern, progress } = project;
-  const st = (t: string) => <SizeText text={t} sizes={pattern.sizes} sizeIndex={progress.sizeIndex} focus={progress.focusSize} glossary={glossary} />;
+
+function classify(info: InfoBlock[]) {
+  const about = info.filter((b) => ABOUT_RE.test(b.title) && !NEED_RE.test(b.title));
+  const need = info.filter((b) => NEED_RE.test(b.title));
+  const gauge = info.filter((b) => GAUGE_RE.test(b.title));
+  const sizing = info.filter((b) => SIZE_RE.test(b.title) && !need.includes(b) && !gauge.includes(b));
+  const other = info.filter((b) => !about.includes(b) && !need.includes(b) && !gauge.includes(b) && !sizing.includes(b));
+  return { about, need, gauge, sizing, other };
+}
+
+function IntroPage({ view, onStart }: { view: ViewCtx; onStart: () => void }) {
+  const { pattern } = view.project;
+  const { about, other } = classify(pattern.info);
   const hasSize = (l: string) => segment(l, pattern.sizes.length).some((s) => s.kind === 'size');
-
-  const about = pattern.info.filter((b) => ABOUT_RE.test(b.title) && !NEED_RE.test(b.title));
-  const need = pattern.info.filter((b) => NEED_RE.test(b.title));
-  const gauge = pattern.info.filter((b) => GAUGE_RE.test(b.title));
-  const sizing = pattern.info.filter((b) => SIZE_RE.test(b.title) && !need.includes(b) && !gauge.includes(b));
-  const other = pattern.info.filter((b) => !about.includes(b) && !need.includes(b) && !gauge.includes(b) && !sizing.includes(b));
-
-  // Table rows go in the size table wherever they appear; other per-size lines (outside
-  // the materials list) do too when they sit under a sizing heading.
-  const isTableRow = (l: string) => l.includes('\t') && hasSize(l);
-  const tableRows = pattern.info.filter((b) => !need.includes(b)).flatMap((b) =>
-    b.lines.filter((l) => isTableRow(l) || (hasSize(l) && (sizing.includes(b) || other.includes(b)))).map((l) => ({ b, l })));
-  const shown = (b: InfoBlock) => b.lines.filter((l) => !isTableRow(l) && !(hasSize(l) && (sizing.includes(b) || other.includes(b))));
-  const sizeName = pattern.sizes[progress.sizeIndex];
+  const prose = (b: InfoBlock) => b.lines.filter((l) => !(l.includes('\t') && hasSize(l)));
   const firstSection = pattern.sections[0];
+  return (
+    <div className="page">
+      {about.length === 0 && other.length === 0 && <p className="muted">This PDF has no introduction text. See Sizing and Required Materials, or start knitting.</p>}
+      {about.map((b, i) => (
+        <section key={i} className="prose">
+          {!/^about$/i.test(b.title) && <h3>{b.title}</h3>}
+          {prose(b).flatMap((l) => l.split(/\n\n+/)).map((l, j) => <p key={j}><T view={view} text={l} /></p>)}
+        </section>
+      ))}
+      {other.map((b, i) => {
+        const lines = prose(b).filter((l) => !hasSize(l));
+        if (!lines.length) return null;
+        const pairs = /abbrev|glossary/i.test(b.title) ? lines.flatMap(abbreviationPairs) : [];
+        return (
+          <section key={i} className="prose">
+            <h3>{b.title}</h3>
+            {pairs.length >= lines.length ? (
+              <dl className="abbr-list">{pairs.map(([k, v], j) => <div key={j}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            ) : lines.map((l, j) => <p key={j}><T view={view} text={l} /></p>)}
+          </section>
+        );
+      })}
+      {firstSection && <button className="btn primary" onClick={onStart}>Start knitting</button>}
+    </div>
+  );
+}
+
+function SizingPage({ view }: { view: ViewCtx }) {
+  const { pattern, progress } = view.project;
+  const { need, sizing, other } = classify(pattern.info);
+  const hasSize = (l: string) => segment(l, pattern.sizes.length).some((s) => s.kind === 'size');
+  const isTableRow = (l: string) => l.includes('\t') && hasSize(l);
+  const rows = pattern.info.filter((b) => !need.includes(b)).flatMap((b) =>
+    b.lines.filter((l) => isTableRow(l) || (hasSize(l) && (sizing.includes(b) || other.includes(b)))).map((l) => ({ b, l })));
+  const notes = sizing.flatMap((b) => b.lines.filter((l) => !hasSize(l) && parseSizeList(l)?.length !== pattern.sizes.length));
+  const fmt = (v: string) => (view.units ? applyUnits(v, view.units, { bare: true, order: view.order }) : v);
 
   // keep the chosen size's column visible when the table is wider than the screen
   const tableRef = useRef<HTMLDivElement>(null);
@@ -393,115 +443,84 @@ function IntroView({ project, glossary, onToggleNeed, onStart }: {
     }
   }, [progress.sizeIndex]);
 
+  if (pattern.sizes.length < 2 && !notes.length && !rows.length) return <div className="page"><p className="muted">This pattern comes in one size.</p></div>;
   return (
-    <div className="info">
-      <div className="intro-head">
-        <h2>Introduction</h2>
-        {firstSection && <button className="btn primary sm" onClick={onStart}>Start knitting: {firstSection.title} ›</button>}
-      </div>
-
-      {about.length > 0 && (
-        <section className="intro-about">
-          {about.map((b, i) => (
-            <div key={i}>
-              {!/^about$/i.test(b.title) && <h3>{b.title}</h3>}
-              {shown(b).flatMap((l) => l.split(/\n\n+/)).map((l, j) => <p key={j}>{st(l)}</p>)}
-            </div>
-          ))}
-        </section>
+    <div className="page">
+      {pattern.sizes.length > 1 && (
+        <p className="size-summary">
+          You’re making size <strong>{pattern.sizes[progress.sizeIndex]}</strong>
+          <span className="muted"> · {pattern.sizes.length} sizes: {pattern.sizes.join(', ')}</span>
+        </p>
       )}
-
-      <section className="info-block">
-        <h3>What you’ll need{pattern.sizes.length > 1 ? <span className="muted small"> · size {sizeName}</span> : null}</h3>
-        {need.length === 0 ? (
-          <p className="muted">No materials list was found in this PDF. Check the PDF or add them to “My notes”.</p>
-        ) : (
-          <ul className="needs">
-            {need.flatMap((b) => b.lines.flatMap(splitItems).map((item, i) => {
-              const key = `need:${b.title}:${i}:${item.slice(0, 24)}`;
-              const have = !!progress.done[key];
-              return (
-                <li key={key} className={have ? 'have' : ''}>
-                  <label>
-                    <input type="checkbox" checked={have} onChange={() => onToggleNeed(key)} />
-                    <span><span className="need-kind">{b.title}</span> {st(item)}</span>
-                  </label>
-                </li>
-              );
-            }))}
-          </ul>
-        )}
-      </section>
-
-      {gauge.map((b, i) => (
-        <section key={i} className="info-block">
-          <h3>{b.title}</h3>
-          {shown(b).map((l, j) => <p key={j}>{st(l)}</p>)}
-        </section>
-      ))}
-
-      {(tableRows.length > 0 || sizing.some((b) => shown(b).length)) && (
-        <section className="info-block">
-          <h3>Sizes & measurements</h3>
-          {pattern.sizes.length > 1 && tableRows.length > 0 && (
-            <div className="table-wrap" ref={tableRef}>
-              <table className="size-table">
-                <thead>
-                  <tr>
-                    <th></th>
-                    {pattern.sizes.map((s, i) => <th key={i} className={i === progress.sizeIndex ? 'on' : ''}>{s}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {tableRows.map(({ b, l }, r) => {
-                    const segs = segment(l, pattern.sizes.length);
-                    const first = segs.find((s) => s.kind === 'size')!;
-                    const prefix = segs.slice(0, segs.indexOf(first)).map((s) => s.text).join('').replace(/[\s:,;–—-]+$/, '').trim();
-                    const after = segs.slice(segs.indexOf(first) + 1).filter((s) => s.kind === 'text').map((s) => s.text).join('').trim();
-                    const unit = /^(cm|mm|in|"|”|g|m|yds?|sts?)\b/i.test(after) ? ' ' + after.split(/\s|\//)[0] : '';
-                    return (
-                      <tr key={r}>
-                        <th scope="row">{prefix || b.title}</th>
-                        {first.values!.map((v, i) => (
-                          // keep "48 - 36" together; allow a line break only after " / "
-                          <td key={i} className={i === progress.sizeIndex ? 'on' : ''}>
-                            {v.split(/\s*\/\s*/).map((part, k, arr) => (
-                              <Fragment key={k}><span className="nowrap">{part}{k < arr.length - 1 ? ' /' : ''}</span>{k < arr.length - 1 ? ' ' : ''}</Fragment>
-                            ))}{unit}
-                          </td>
+      {rows.length > 0 && (
+        <div className="table-wrap" ref={tableRef}>
+          <table className="size-table">
+            <thead>
+              <tr>
+                <th>{view.units ? (view.units === 'metric' ? 'cm' : 'in') : ''}</th>
+                {pattern.sizes.map((s, i) => <th key={i} className={i === progress.sizeIndex ? 'on' : ''}>{s}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ b, l }, r) => {
+                const segs = segment(l, pattern.sizes.length);
+                const first = segs.find((s) => s.kind === 'size')!;
+                const prefix = segs.slice(0, segs.indexOf(first)).map((s) => s.text).join('').replace(/[\s:,;–—-]+$/, '').trim();
+                return (
+                  <tr key={r}>
+                    <th scope="row">{prefix || b.title}</th>
+                    {first.values!.map((v, i) => (
+                      <td key={i} className={i === progress.sizeIndex ? 'on' : ''}>
+                        {fmt(v).split(/\s*\/\s*/).map((part, k, arr) => (
+                          <Fragment key={k}><span className="nowrap">{part}{k < arr.length - 1 ? ' /' : ''}</span>{k < arr.length - 1 ? ' ' : ''}</Fragment>
                         ))}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {sizing.flatMap((b) => b.lines
-            .filter((l) => !hasSize(l) && parseSizeList(l)?.length !== pattern.sizes.length) // the size list itself is the table header
-            .map((l, j) => <p key={b.title + j}>{st(l)}</p>))}
-        </section>
-      )}
-
-      {other.length > 0 && (
-        <div className="info-grid">
-          {other.map((b, i) => {
-            const lines = shown(b);
-            if (!lines.length) return null;
-            const pairs = /abbrev|glossary/i.test(b.title) ? lines.flatMap(abbreviationPairs) : [];
-            return (
-              <section key={i} className="info-block">
-                <h3>{b.title}</h3>
-                {pairs.length >= lines.length ? (
-                  <dl className="abbr-list">
-                    {pairs.map(([k, v], j) => <div key={j}><dt>{k}</dt><dd>{v}</dd></div>)}
-                  </dl>
-                ) : lines.map((l, j) => <p key={j}>{st(l)}</p>)}
-              </section>
-            );
-          })}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
+      {notes.map((l, j) => <p key={j}><T view={view} text={l} /></p>)}
+      {pattern.sizes.length > 1 && rows.length === 0 && notes.length === 0 && (
+        <p className="muted">No measurement table was found in this PDF — open “View PDF” to check the schematic.</p>
+      )}
+    </div>
+  );
+}
+
+function MaterialsPage({ view, onToggleNeed }: { view: ViewCtx; onToggleNeed: (key: string) => void }) {
+  const { pattern, progress } = view.project;
+  const { need, gauge } = classify(pattern.info);
+  return (
+    <div className="page">
+      {need.length === 0 ? (
+        <p className="muted">No materials list was found in this PDF. Check the PDF or add them to “My notes”.</p>
+      ) : (
+        <ul className="needs">
+          {need.flatMap((b) => pickUnitLines(b.lines, view.units ?? 'metric').flatMap(splitItems).map((item, i) => {
+            const key = `need:${b.title}:${i}:${item.slice(0, 24)}`;
+            const have = !!progress.done[key];
+            return (
+              <li key={key} className={have ? 'have' : ''}>
+                <label>
+                  <input type="checkbox" checked={have} onChange={() => onToggleNeed(key)} />
+                  <span className="need-kind">{b.title}</span>
+                  <span className="need-text"><T view={view} text={item} /></span>
+                </label>
+              </li>
+            );
+          }))}
+        </ul>
+      )}
+      {gauge.map((b, i) => (
+        <section key={i} className="prose gauge">
+          <h3>{b.title}</h3>
+          {pickUnitLines(b.lines.filter((l) => !l.includes('\t')), view.units ?? 'metric').map((l, j) => <p key={j}><T view={view} text={l} /></p>)}
+        </section>
+      ))}
     </div>
   );
 }

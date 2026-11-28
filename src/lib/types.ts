@@ -62,6 +62,8 @@ export interface Progress {
   repeats: Record<string, number>;
   activeSection?: string;
   notes: string;
+  /** centimeters or inches, where the pattern gives both */
+  units?: 'metric' | 'imperial';
 }
 
 export interface Project {

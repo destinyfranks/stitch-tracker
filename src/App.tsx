@@ -101,25 +101,27 @@ export default function App() {
 
   return (
     <div className="app">
-      {!project && (
-        <header className="app-head">
-          <span className="logo" aria-hidden="true">🧶</span>
-          <h1>Stitch Tracker</h1>
-        </header>
-      )}
-      {project ? (
-        <ProjectView project={project} pdf={pdf} onChange={onChange} onBack={() => setOpenId(null)} onReparse={reparse} />
-      ) : (
-        <Library
-          projects={projects}
-          busy={busy}
-          error={error}
-          onFiles={onFiles}
-          onOpen={setOpenId}
-          onDelete={async (id) => { await deleteProject(id); setProjects(await listProjects()); }}
-          onImportBackup={importBackup}
-        />
-      )}
+      <header className="site-head">
+        <div className="site-head-inner">
+          <h1><a href="#" onClick={(e) => { e.preventDefault(); setOpenId(null); }}>Pattern Interpreter</a></h1>
+          <p>Anything you upload is private to you.</p>
+        </div>
+      </header>
+      <div className="wrap">
+        {project ? (
+          <ProjectView project={project} pdf={pdf} onChange={onChange} onBack={() => setOpenId(null)} onReparse={reparse} />
+        ) : (
+          <Library
+            projects={projects}
+            busy={busy}
+            error={error}
+            onFiles={onFiles}
+            onOpen={setOpenId}
+            onDelete={async (id) => { await deleteProject(id); setProjects(await listProjects()); }}
+            onImportBackup={importBackup}
+          />
+        )}
+      </div>
     </div>
   );
 }

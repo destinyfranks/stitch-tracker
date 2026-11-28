@@ -1,4 +1,4 @@
-# Stitch Tracker 🧶
+# Pattern Interpreter 🧶
 
 Turn a knitting pattern PDF into an interactive progress tracker. Pick your size,
 and every `80 (88, 96, 104)` in the pattern becomes just *your* number.
@@ -21,8 +21,12 @@ Runs as a **web app** (any modern browser, works offline after first load) and a
     number of sizes from the size groups in the text
   - materials, yarn, needles, gauge, finished measurements, abbreviations
   - sections (Yoke, Body, Sleeves…), sub-headings, and every row/round/instruction
-- **Size toggle**: chips for each size, plus *My size only* (shows only your number) or
-  *All sizes* (shows the full group with yours highlighted). Hover any number to see all sizes.
+- **Size picker**: choose your size and every number becomes yours (highlighted). Hover a
+  highlighted number to see all sizes.
+- **Centimeters / Inches**: where the pattern gives both (`92 / 37`, `700g (24.7 oz)`,
+  `8mm / US 11`, or a line per system), show only the system you knit in.
+- **Pages**: Introduction, Sizing (measurement table, your size highlighted), Required
+  Materials (checklist + gauge), and Instructions with a progress ring per section.
 - **Hides steps that aren't for your size**, like "For sizes XL and 2XL only", or steps where
   your size reads `–` / `0`.
 - **Progress tracking**: check off steps, “You are here” marker, per-section and overall

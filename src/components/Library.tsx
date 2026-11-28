@@ -31,12 +31,12 @@ export function Library({ projects, busy, error, onFiles, onOpen, onDelete, onIm
       >
         <YarnIcon />
         <h2>Add a pattern</h2>
-        <p className="muted">Drop a knitting pattern PDF here. Stitch Tracker reads the sizes, materials and every row, and builds a checklist you can follow one size at a time.</p>
+        <p className="muted">Drop a knitting pattern PDF here. Pattern Interpreter reads the sizes, materials and every row, and builds a checklist you can follow one size at a time.</p>
         <div className="row-gap">
           <button className="btn primary" onClick={() => input.current?.click()} disabled={!!busy}>
             {busy ? 'Reading pattern…' : 'Choose PDF'}
           </button>
-          <button className="btn ghost" onClick={() => backup.current?.click()}>Restore backup</button>
+          <button className="btn" onClick={() => backup.current?.click()} style={{ background: "var(--bg)" }}>Restore backup</button>
         </div>
         <input ref={input} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => { onFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
         <input ref={backup} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportBackup(f); e.target.value = ''; }} />
@@ -56,7 +56,7 @@ export function Library({ projects, busy, error, onFiles, onOpen, onDelete, onIm
                     <span className="card-title">{p.pattern.title}</span>
                     {p.pattern.designer && <span className="muted small">by {p.pattern.designer}</span>}
                     <span className="small">
-                      Size <strong>{p.pattern.sizes[p.progress.sizeIndex]}</strong> · {p.pattern.sections.length} sections
+                      Size <strong>{p.pattern.sizes[p.progress.sizeIndex]}</strong> · {p.pattern.sections.length} {p.pattern.sections.length === 1 ? 'section' : 'sections'}
                     </span>
                     <span className="bar" aria-label={`${Math.round(st.pct * 100)}% complete`}>
                       <span style={{ width: `${st.pct * 100}%` }} />
@@ -64,7 +64,7 @@ export function Library({ projects, busy, error, onFiles, onOpen, onDelete, onIm
                     <span className="muted small">{st.done} of {st.total} steps · {Math.round(st.pct * 100)}%</span>
                   </button>
                   <button
-                    className="btn ghost sm card-del"
+                    className="text-btn card-del"
                     onClick={() => { if (confirm(`Delete “${p.pattern.title}” and its progress?`)) onDelete(p.id); }}
                     aria-label={`Delete ${p.pattern.title}`}
                   >
@@ -83,9 +83,9 @@ export function Library({ projects, busy, error, onFiles, onOpen, onDelete, onIm
 function YarnIcon() {
   return (
     <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true" className="yarn">
-      <circle cx="30" cy="32" r="20" fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth="3" />
-      <path d="M14 24c10 2 22 10 30 24M12 34c10 0 22 6 26 16M20 15c6 6 18 18 28 22M32 12c2 8 10 18 18 22" fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round" />
-      <path d="M49 40c6 4 8 10 4 14" fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="30" cy="32" r="20" fill="none" stroke="var(--ink)" strokeWidth="2.5" />
+      <path d="M14 24c10 2 22 10 30 24M12 34c10 0 22 6 26 16M20 15c6 6 18 18 28 22M32 12c2 8 10 18 18 22" fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" />
+      <path d="M49 40c6 4 8 10 4 14" fill="none" stroke="var(--ink)" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   );
 }

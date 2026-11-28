@@ -1,9 +1,15 @@
 {
-  "name": "Stitch Tracker",
-  "short_name": "Stitches",
+  "name": "Pattern Interpreter",
+  "short_name": "Patterns",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#faf7f2",
-  "theme_color": "#b4533c",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "background_color": "#f4f1ea",
+  "theme_color": "#e7e3d9",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
 }
