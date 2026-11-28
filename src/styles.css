@@ -259,7 +259,8 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
   body { font-size: 16px; }
   .site-head-inner { padding: 24px 16px 26px; }
   .site-actions { width: 100%; }
-  .theme-toggle button { padding: 6px 12px; }
+  .seg.theme-toggle { flex: none; }
+  .theme-toggle button { flex: none; padding: 6px 12px; }
   .btn.upload { flex: 1; justify-content: center; }
   .site-head h1 { font-size: 1.5rem; }
   .wrap { padding: 20px 16px 140px; }
