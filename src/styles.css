@@ -59,9 +59,17 @@ abbr[title] { text-decoration: underline dotted var(--muted); text-underline-off
 .site-head { background: var(--band); }
 .site-head-inner { max-width: 1240px; margin: 0 auto; padding: 40px 72px 44px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .site-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.theme-toggle { background: var(--bg); }
-.theme-toggle button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; font-size: 0.95rem; }
-.theme-toggle button.on { background: var(--band); }
+/* Light/dark switch: sun on the left, moon on the right, knob slides over the active one */
+.theme-switch { position: relative; width: 76px; height: 40px; flex: none; border: 0; border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; padding: 0; }
+.theme-switch .ts-icon { position: absolute; top: 12px; z-index: 1; transition: color 0.2s; }
+.theme-switch .ts-sun { left: 12px; color: var(--ink); }
+.theme-switch .ts-moon { right: 12px; }
+.theme-switch.dark .ts-sun { color: var(--muted); }
+.theme-switch.dark .ts-moon { color: var(--ink); }
+.theme-switch .ts-knob { position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: var(--band); box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); transition: transform 0.2s ease; }
+.theme-switch.dark .ts-knob { transform: translateX(36px); }
+.theme-switch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .theme-switch .ts-knob { transition: none; } }
 .btn.upload { display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; white-space: nowrap; }
 .site-head h1 { font-size: 2rem; }
 .site-head p { margin-top: 8px; }
@@ -245,8 +253,6 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
   body { font-size: 16px; }
   .site-head-inner { padding: 24px 16px 26px; }
   .site-actions { width: 100%; }
-  .seg.theme-toggle { flex: none; }
-  .theme-toggle button { flex: none; padding: 6px 12px; }
   .btn.upload { flex: 1; justify-content: center; }
   .site-head h1 { font-size: 1.5rem; }
   .wrap { padding: 20px 16px 48px; }
