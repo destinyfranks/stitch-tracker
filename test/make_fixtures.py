@@ -183,3 +183,53 @@ fluffy = [
 ]
 build('cloud-cardigan.pdf', fluffy)
 print('ok3')
+
+# --- Real-world quirks: cover page without text, "RW1:" rows, ALL-CAPS parts with
+#     normal-case sub-parts, size-limited blocks ("XS / S / M"), "! tip !" notes,
+#     wrapped table cells ending in "-", and "2XL" spelled differently from "XXL".
+bold = ParagraphStyle('bold', parent=body, fontName='Helvetica-Bold')
+caps = ParagraphStyle('caps', parent=body, fontName='Helvetica-Bold', fontSize=10, spaceBefore=12)
+sub = ParagraphStyle('sub', parent=body, fontName='Helvetica-Bold', spaceBefore=10)
+cell = lambda t: Paragraph(t, c9)
+petal = [
+    Spacer(1, 400), PageBreak(),  # cover photo page: no text
+    P('Petal Cardigan', title),
+    P('Intro', hd), P('A soft cardigan with a fluffy collar. Enjoy knitting!'),
+    P('Gauge', hd), P('10cm x 10cm = 12 stitches x 16 rows on 8mm needles.'),
+    P('4" x 4" = 12 stitches x 16 rows on US 11 needles.'),
+    T([['Measurements', 'XS', 'S', 'M'],
+       ['Bust circ.', '92 / 37', '100 / 40', '108 / 43'],
+       ['Sleeve circ.', '48 - 36 / 19 - 14', '48 - 36 / 19 - 14', '50 - 38 / 20 - 15']],
+      [90, 52, 52, 52]),
+    Spacer(1, 6),
+    T([['Measurements', 'L', 'XL', '2XL'],
+       ['Bust circ.', '116 / 46', '124 / 49', '132 / 52'],
+       ['Sleeve circ.', '50 - 38 / 20 - 15', '52 - 40 / 20 - 16', '52 - 40 / 20 - 16']],
+      [90, 52, 52, 52]),
+    P('Materials', hd),
+    P('Circular needles 8mm / US 11<br/>Scissors<br/>Darning needle'),
+    P('Yarn', hd),
+    P(', '.join(f'{500 + 50*i}g / {500 + 50*i}m' for i in range(6)) + ' of chunky yarn.'),
+    P('Feel free to use any other yarn with the same thickness!! You can find substitutes online.'),
+    PageBreak(),
+    P('THE BODY', caps),
+    P('Needles: 8mm / US 11 circular needle.'),
+    P('Cast on 60 (66, 72, 78, 84, 90) sts.'),
+    P('RW1: p 60 (66, 72, 78, 84, 90) sts. Turn.'),
+    P('RW2: k 60 (66, 72, 78, 84, 90) sts. Turn.'),
+    P('rep RW1 - RW2 until you reach 30 (30, 30, 32, 32, 32) RWs.'),
+    P('! If you want it longer, add more rows. !'),
+    P('Right panel: take your shorter cable.'),
+    P('RW21/23/25: k2tog, k 26 (28, 30, 33, 35, 38) sts. Turn.'),
+    P('BUTTON BAND', caps),
+    P('XS / S / M', sub),
+    P('RW1: k1p1 until end. Turn.'),
+    P('L / XL / 2XL', sub),
+    P('RW1: k1p1 until end, starting with p1. Turn.'),
+    P('SLEEVES', caps),
+    P('RND45 (45, 45, 46, 46, 46):'),
+    P('XS/S/M: (k1, k2tog)x5.'),
+    P('L/XL/2XL: (k1, k2tog, k1)x5.'),
+]
+build('petal-cardigan.pdf', petal)
+print('ok4')

@@ -9,6 +9,8 @@ describe('units', () => {
     expect(applyUnits('Circular needles size 8mm / US 11 and 7mm / US 10', 'metric')).toBe('Circular needles size 8mm and 7mm');
     expect(applyUnits('Chest 88 cm / 34¾ in', 'imperial')).toBe('Chest 34¾ in');
     expect(applyUnits('25mm / 1” buttons', 'imperial')).toBe('1” buttons');
+    expect(applyUnits('and 80cm & 50cm / 31.5” & 19.7” cables', 'imperial')).toBe('and 31.5” & 19.7” cables');
+    expect(applyUnits('and 80cm & 50cm / 31.5” & 19.7” cables', 'metric')).toBe('and 80cm & 50cm cables');
   });
   it('handles bare table cells using the caption order', () => {
     expect(applyUnits('92 / 37', 'metric', { bare: true })).toBe('92');

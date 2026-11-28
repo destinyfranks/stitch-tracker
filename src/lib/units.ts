@@ -18,6 +18,10 @@ const IQ = `(?:${NUM}\\s?${M}${IMPERIAL_U}(?![A-Za-z])${M}|US\\s?${M}[A-Z]?\\/?\
 // "700g (24.7 oz)" / "4 in (10 cm)"
 const PAREN_MI = new RegExp(`(${MQ})\\s*\\((${IQ})\\)`, 'g');
 const PAREN_IM = new RegExp(`(${IQ})\\s*\\((${MQ})\\)`, 'g');
+// lists: "80cm & 50cm / 31.5” & 19.7”"
+const LIST = (q: string) => `${q}(?:\\s*(?:&|and|,)\\s*${q})+`;
+const LIST_MI = new RegExp(`(${LIST(MQ)})\\s*\\/\\s*(${LIST(IQ)})`, 'g');
+const LIST_IM = new RegExp(`(${LIST(IQ)})\\s*\\/\\s*(${LIST(MQ)})`, 'g');
 // "45 cm / 17¾ in", "8mm / US 11", "17¾" / 45 cm"
 const SLASH_MI = new RegExp(`(${MQ})\\s*\\/\\s*(${IQ})`, 'g');
 const SLASH_IM = new RegExp(`(${IQ})\\s*\\/\\s*(${MQ})`, 'g');
@@ -37,6 +41,8 @@ export function applyUnits(text: string, units: Units, opts: { bare?: boolean; o
     return '' + clean + '';
   };
   let t = text
+    .replace(LIST_MI, (w, m, i) => keep(w, metric ? m : i))
+    .replace(LIST_IM, (w, i, m) => keep(w, metric ? m : i))
     .replace(PAREN_MI, (w, m, i) => keep(w, metric ? m : i))
     .replace(PAREN_IM, (w, i, m) => keep(w, metric ? m : i))
     .replace(SLASH_MI, (w, m, i) => keep(w, metric ? m : i))

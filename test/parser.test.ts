@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { appliesToSize, parseSizeList, resolveForSize, segment } from '../src/lib/sizes';
+import { appliesToSize, normSize, parseSizeList, resolveForSize, segment } from '../src/lib/sizes';
 import { repeatTarget } from '../src/lib/progress';
 import { abbreviationPairs } from '../src/lib/glossary';
 import { loadPatternFromBytes } from './node-loader';
@@ -116,5 +116,37 @@ describe('PDF parsing', () => {
     // list items on separate lines stay separate
     expect(p.info.find((b) => b.title === 'Materials')!.lines).toContain('Darning needle');
     expect(resolveForSize(p.sections[0].steps[0].text, 9, 8)).toContain('CO 108 sts');
+  });
+
+  it('handles real-world quirks: cover page, RW rows, caps parts, size blocks, notes', async () => {
+    const p = await load('petal-cardigan.pdf');
+    expect(p.title).toBe('Petal Cardigan'); // not the file name, despite the text-free cover page
+    expect(p.sizes).toEqual(['XS', 'S', 'M', 'L', 'XL', '2XL']);
+    expect(p.sections.map((s) => s.title)).toEqual(['The Body', 'Button Band', 'Sleeves']);
+    const body = p.sections[0].steps;
+    expect(body[0].kind).toBe('note'); // "Needles: …"
+    expect(body.find((s) => s.label === 'RW1')?.kind).toBe('row');
+    expect(body.find((s) => s.text.startsWith('rep RW1'))?.kind).toBe('repeat');
+    expect(body.find((s) => s.text.startsWith('If you want it longer'))?.kind).toBe('note');
+    expect(body.some((s) => s.kind === 'heading' && s.text === 'Right panel')).toBe(true);
+    expect(body.find((s) => s.label === 'RW21/23/25')?.kind).toBe('row');
+    // size-limited blocks
+    const band = p.sections[1].steps.filter((s) => s.kind === 'row');
+    expect(band.map((s) => s.onlyFor)).toEqual([['XS', 'S', 'M'], ['L', 'XL', '2XL']]);
+    const { stepApplies } = await import('../src/lib/progress');
+    expect(stepApplies(band[1], p.sizes, 5)).toBe(true); // "2XL" heading matches size "2XL"
+    expect(stepApplies(band[1], p.sizes, 0)).toBe(false);
+    const sleeve = p.sections[2].steps;
+    expect(sleeve[0].label).toBe('RND45 (45, 45, 46, 46, 46)');
+    expect(appliesToSize(sleeve[1].text, p.sizes, 1)).toBe(true); // "XS/S/M:" for S
+    expect(appliesToSize(sleeve[1].text, p.sizes, 4)).toBe(false); // … not for XL
+    // wrapped cells "48 - 36 / 19 -" + "14" are joined; tables merged to 6 sizes
+    const circ = p.info.flatMap((b) => b.lines).find((l) => l.startsWith('Sleeve circ.'))!;
+    expect(circ.split('\t')).toEqual(['Sleeve circ.', '48 - 36 / 19 - 14', '48 - 36 / 19 - 14', '50 - 38 / 20 - 15', '50 - 38 / 20 - 15', '52 - 40 / 20 - 16', '52 - 40 / 20 - 16']);
+  });
+
+  it('treats XXL and 2XL as the same size', () => {
+    expect(normSize('XXL')).toBe(normSize('2XL'));
+    expect(appliesToSize('L/XL/2XL: knit.', ['XS', 'S', 'M', 'L', 'XL', 'XXL'], 5)).toBe(true);
   });
 });

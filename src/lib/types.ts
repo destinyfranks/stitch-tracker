@@ -17,7 +17,7 @@ export interface Line {
 
 export interface Cell { x: number; end: number; text: string }
 
-export type StepKind = 'row' | 'instruction' | 'repeat' | 'heading';
+export type StepKind = 'row' | 'instruction' | 'repeat' | 'heading' | 'note';
 
 export interface Step {
   id: string;
@@ -27,6 +27,8 @@ export interface Step {
   /** Instruction text; may contain size groups like `80 (88, 96)` that get resolved per size. */
   text: string;
   page: number;
+  /** size names this step is limited to (from a heading like "XS / S / M") */
+  onlyFor?: string[];
 }
 
 export interface Section {

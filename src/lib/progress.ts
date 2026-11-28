@@ -1,5 +1,5 @@
 import type { Pattern, Progress, Section, Step } from './types';
-import { appliesToSize, resolveForSize } from './sizes';
+import { appliesToSize, normSize, resolveForSize } from './sizes';
 
 export const defaultProgress = (p: Pattern): Progress => ({
   sizeIndex: 0,
@@ -22,10 +22,16 @@ export function repeatTarget(resolved: string): number | undefined {
   return undefined;
 }
 
-export const isCheckable = (s: Step) => s.kind !== 'heading';
+export const isCheckable = (s: Step) => s.kind !== 'heading' && s.kind !== 'note';
+
+/** Does this step apply to the chosen size (size-limited block, "XS/S/M:" prefix, "-" values…)? */
+export function stepApplies(step: Step, sizes: string[], sizeIndex: number) {
+  if (step.onlyFor?.length && !step.onlyFor.map(normSize).includes(normSize(sizes[sizeIndex] ?? ''))) return false;
+  return appliesToSize(step.text, sizes, sizeIndex);
+}
 
 export function applicableSteps(section: Section, pattern: Pattern, sizeIndex: number) {
-  return section.steps.filter((s) => isCheckable(s) && appliesToSize(s.text, pattern.sizes, sizeIndex));
+  return section.steps.filter((s) => isCheckable(s) && stepApplies(s, pattern.sizes, sizeIndex));
 }
 
 export function sectionStats(section: Section, pattern: Pattern, progress: Progress) {

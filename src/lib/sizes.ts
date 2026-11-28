@@ -190,6 +190,25 @@ export function resolveForSize(text: string, sizeCount: number, sizeIndex: numbe
     .join('');
 }
 
+/** Normalise a size name so "2XL" matches "XXL", "XXXL" matches "3XL", "xs" matches "XS". */
+export function normSize(name: string): string {
+  const t = name.trim().toUpperCase().replace(/\s+/g, '');
+  const m = t.match(/^(X+)L$/);
+  if (m && m[1].length >= 2) return `${m[1].length}XL`;
+  return t;
+}
+
+/**
+ * A list of size names like "XS / S / M", "L/XL/2XL", "3XL / 4XL/ 5XL" or "sizes S and M".
+ * Returns the names if every token is one of the pattern's sizes.
+ */
+export function sizeListIn(text: string, sizes: string[]): string[] | null {
+  const known = new Set(sizes.map(normSize));
+  const tokens = text.replace(/^(?:for\s+)?sizes?\s*/i, '').split(/\s*(?:\/|,|&|\band\b|\bor\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+  if (tokens.length < 1 || !tokens.every((t) => known.has(normSize(t)))) return null;
+  return tokens;
+}
+
 /**
  * Whether a step applies to the chosen size. Steps where every size group reads
  * "-" / "0" for this size, or which say "for size(s) X only" and don't list it,
@@ -199,14 +218,21 @@ export function appliesToSize(text: string, sizes: string[], sizeIndex: number):
   const segs = segment(text, sizes.length).filter((s) => s.kind === 'size');
   if (segs.length && segs.every((s) => isNotApplicable(s.values![sizeIndex]))) return false;
 
+  // "XS/S/M: (k1, k2tog)x5 …" — a line that starts with the sizes it is for
+  const prefix = text.match(/^\s*([A-Za-z0-9 /,&]{1,40}?)\s*:/);
+  if (prefix && sizes.length > 1) {
+    const list = sizeListIn(prefix[1], sizes);
+    if (list) return list.map(normSize).includes(normSize(sizes[sizeIndex] ?? ''));
+  }
+
   const only = text.match(/\b(?:for\s+)?sizes?\s+([^.:]*?)\s+only\b/i);
   if (only) {
     const listed = only[1]
       .split(/\s*(?:,|&|\band\b|\bor\b|\/)\s*/i)
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
-    const name = sizes[sizeIndex]?.toLowerCase();
-    if (listed.length && name && listed.some((l) => l.length <= 12) && !listed.includes(name)) return false;
+    const name = normSize(sizes[sizeIndex] ?? '');
+    if (listed.length && name && listed.some((l) => l.length <= 12) && !listed.map(normSize).includes(name)) return false;
   }
   return true;
 }

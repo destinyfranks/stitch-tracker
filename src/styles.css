@@ -172,7 +172,11 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
 
 /* Materials checklist */
 .needs { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; width: 100%; }
-.needs label { display: grid; grid-template-columns: auto 130px 1fr; gap: 14px; align-items: baseline; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--card); cursor: pointer; }
+.need-group { display: grid; gap: 10px; width: 100%; }
+.need-group h3 { font-size: 1.2rem; }
+.need-group h4 { font-size: 1rem; margin: 6px 0 0; }
+.need-note { color: var(--ink-2); max-width: 68ch; }
+.needs label { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: baseline; padding: 12px 16px; border-radius: var(--radius-sm); background: var(--card); cursor: pointer; }
 .needs input { width: 18px; height: 18px; accent-color: var(--ink); transform: translateY(3px); }
 .needs .have .need-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
 .need-kind { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
@@ -205,6 +209,9 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
 .page-link:hover { background: var(--band); color: var(--ink); }
 .step-heading { padding: 18px 2px 4px; }
 .step-heading h3 { font-size: 1.15rem; }
+.step-note { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; padding: 10px 16px; color: var(--ink-2); font-size: 0.95rem; }
+.note-mark { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted); display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; font-style: italic; margin-top: 2px; margin-left: 2px; }
+.step .label mark.sz { background: transparent; padding: 0; color: inherit; }
 .tally { flex-basis: 100%; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; cursor: default; }
 .tally .btn { width: 32px; height: 32px; padding: 0; background: var(--band); }
 .celebrate { margin-top: 18px; padding: 16px 18px; border-radius: var(--radius-sm); background: var(--done-soft); display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -263,9 +270,6 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
   .size-select select { padding: 12px 48px 12px 16px; font-size: 0.95rem; }
   .size-select svg { right: 16px; }
   .panel { padding: 18px 14px; min-height: 0; }
-  .needs label { grid-template-columns: auto 1fr; }
-  .need-kind { grid-column: 2; }
-  .need-text { grid-column: 2; }
   .pdf-pane { position: fixed; inset: auto 0 0 0; height: 70vh; z-index: 30; border-radius: var(--radius) var(--radius) 0 0; }
   .kbd-hint { display: none; }
   .dock { left: 16px; right: 16px; transform: none; justify-content: center; }

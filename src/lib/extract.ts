@@ -245,8 +245,13 @@ function mergeRun(run: Line[]): Line[] {
   const standalone: Row[] = [];
   for (const { line, cells } of pending) {
     const ks = cells.map(colOf);
+    // the row whose cells this line fills: empty there, or ending mid-value ("48 - 36 / 19 -") just above
+    const unfinished = (r: Row) => r.y > line.y && ks.every((k) => {
+      const last = r.parts[k][r.parts[k].length - 1]?.text ?? '';
+      return /[-–\/,(]\s*$/.test(last) || !r.own.has(k);
+    });
     const near = rows
-      .filter((r) => Math.abs(r.y - line.y) < size * 1.6 && ks.every((k) => !r.own.has(k)))
+      .filter((r) => Math.abs(r.y - line.y) < size * 1.6 && (ks.every((k) => !r.own.has(k)) || unfinished(r)))
       .sort((a, b) => Math.abs(a.y - line.y) - Math.abs(b.y - line.y))[0];
     const target = near ?? { label: '', y: line.y, parts: colX.map(() => []), page: line.page, size: line.size, gapBefore: line.gapBefore, bold: line.bold, own: new Set<number>() };
     cells.forEach((c, n) => target.parts[ks[n]].push({ y: line.y, text: c.text }));

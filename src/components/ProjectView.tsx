@@ -4,8 +4,8 @@ import { SizeText } from './SizeText';
 import { Counter } from './Counter';
 import { PdfPane } from './PdfPane';
 import { abbreviationPairs, buildGlossary } from '../lib/glossary';
-import { appliesToSize, parseSizeList, segment } from '../lib/sizes';
-import { nextStep, repeatTarget, resolved, sectionStats } from '../lib/progress';
+import { parseSizeList, segment } from '../lib/sizes';
+import { nextStep, repeatTarget, resolved, sectionStats, stepApplies } from '../lib/progress';
 import { applyUnits, hasBothSystems, pairOrder, pickUnitLines, type PairOrder, type Units } from '../lib/units';
 import { uid } from '../lib/parse';
 
@@ -199,7 +199,7 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
                 </div>
                 <ol className="steps">
                   {section.steps.map((step, i) => {
-                    const applies = appliesToSize(step.text, pattern.sizes, progress.sizeIndex);
+                    const applies = stepApplies(step, pattern.sizes, progress.sizeIndex);
                     if (!applies && hideOther && !editing) return null;
                     return editing ? (
                       <EditStep
@@ -303,6 +303,15 @@ function StepItem({ step, view, applies, isCurrent, onToggle, onTally, onPage }:
 }) {
   const { pattern, progress } = view.project;
   if (step.kind === 'heading') return <li className="step-heading"><h3>{step.text}</h3></li>;
+  if (step.kind === 'note') {
+    return (
+      <li className="step-note">
+        <span className="note-mark" aria-hidden="true">i</span>
+        <span><T view={view} text={step.text} /></span>
+        <button className="page-link small" onClick={onPage} title="Show this page of the PDF">p.{step.page}</button>
+      </li>
+    );
+  }
   const done = !!progress.done[step.id];
   const tally = progress.repeats[step.id] ?? 0;
   const target = step.kind === 'repeat' ? repeatTarget(resolved(step, pattern, progress.sizeIndex)) : undefined;
@@ -314,7 +323,7 @@ function StepItem({ step, view, applies, isCurrent, onToggle, onTally, onPage }:
       </button>
       <div className="step-body" onClick={(e) => { if (applies && !(e.target as HTMLElement).closest('button, abbr')) onToggle(); }}>
         {isCurrent && <span className="here">You are here</span>}
-        {step.label && <span className="label">{step.label}</span>}
+        {step.label && <span className="label"><T view={view} text={step.label} /></span>}
         <span className="text">
           <T view={view} text={step.text} />
         </span>
@@ -431,6 +440,7 @@ function SizingPage({ view }: { view: ViewCtx }) {
   const rows = pattern.info.filter((b) => !need.includes(b)).flatMap((b) =>
     b.lines.filter((l) => isTableRow(l) || (hasSize(l) && (sizing.includes(b) || other.includes(b)))).map((l) => ({ b, l })));
   const notes = sizing.flatMap((b) => b.lines.filter((l) => !hasSize(l) && parseSizeList(l)?.length !== pattern.sizes.length));
+  const captions = pattern.info.filter((b) => !sizing.includes(b)).flatMap((b) => b.lines.filter((l) => CAPTION_RE.test(l) && !l.includes('\t')));
   const fmt = (v: string) => (view.units ? applyUnits(v, view.units, { bare: true, order: view.order }) : v);
 
   // keep the chosen size's column visible when the table is wider than the screen
@@ -452,6 +462,7 @@ function SizingPage({ view }: { view: ViewCtx }) {
           <span className="muted"> · {pattern.sizes.length} sizes: {pattern.sizes.join(', ')}</span>
         </p>
       )}
+      {captions.map((c, j) => <p key={`c${j}`} className="muted">{c.replace(/^my versions for inspiration \(size \w+\)\s*/i, '')}</p>)}
       {rows.length > 0 && (
         <div className="table-wrap" ref={tableRef}>
           <table className="size-table">
@@ -491,34 +502,54 @@ function SizingPage({ view }: { view: ViewCtx }) {
   );
 }
 
+/** A line in a materials block that is advice or a sub-heading, not something to gather. */
+function isMaterialsProse(l: string, sizeCount: number) {
+  if (/:$/.test(l.trim())) return true; // "Other yarn recommendations:"
+  if (segment(l, sizeCount).some((x) => x.kind === 'size')) return false; // per-size amounts are items
+  if (l.length < 70 && !/[.!?]\s+[A-Z]/.test(l)) return false; // "5 25mm / 1” buttons of any choice!!" is an item
+  return /[.!?]\s+[A-Z]/.test(l) || /!!|:-\)|\b(?:feel free|you can|I would|for [A-Z][\w ]+:)/i.test(l) || l.length > 140;
+}
+
+const CAPTION_RE = /measurements? of|for inspiration|schematic/i;
+
 function MaterialsPage({ view, onToggleNeed }: { view: ViewCtx; onToggleNeed: (key: string) => void }) {
   const { pattern, progress } = view.project;
   const { need, gauge } = classify(pattern.info);
+  const n = pattern.sizes.length;
   return (
     <div className="page">
-      {need.length === 0 ? (
-        <p className="muted">No materials list was found in this PDF. Check the PDF or add them to “My notes”.</p>
-      ) : (
-        <ul className="needs">
-          {need.flatMap((b) => pickUnitLines(b.lines, view.units ?? 'metric').flatMap(splitItems).map((item, i) => {
-            const key = `need:${b.title}:${i}:${item.slice(0, 24)}`;
-            const have = !!progress.done[key];
-            return (
-              <li key={key} className={have ? 'have' : ''}>
-                <label>
-                  <input type="checkbox" checked={have} onChange={() => onToggleNeed(key)} />
-                  <span className="need-kind">{b.title}</span>
-                  <span className="need-text"><T view={view} text={item} /></span>
-                </label>
-              </li>
-            );
-          }))}
-        </ul>
-      )}
+      {need.length === 0 && <p className="muted">No materials list was found in this PDF. Check the PDF or add them to “My notes”.</p>}
+      {need.map((b) => {
+        const lines = pickUnitLines(b.lines, view.units ?? 'metric');
+        const items = lines.filter((l) => !isMaterialsProse(l, n)).flatMap(splitItems);
+        const prose = lines.filter((l) => isMaterialsProse(l, n));
+        return (
+          <section key={b.title} className="need-group">
+            <h3>{b.title}</h3>
+            {items.length > 0 && (
+              <ul className="needs">
+                {items.map((item, i) => {
+                  const key = `need:${b.title}:${i}:${item.slice(0, 24)}`;
+                  const have = !!progress.done[key];
+                  return (
+                    <li key={key} className={have ? 'have' : ''}>
+                      <label>
+                        <input type="checkbox" checked={have} onChange={() => onToggleNeed(key)} />
+                        <span className="need-text"><T view={view} text={item} /></span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {prose.map((l, j) => (/:$/.test(l.trim()) ? <h4 key={j}>{l.trim().replace(/:$/, '')}</h4> : <p key={j} className="need-note"><T view={view} text={l} /></p>))}
+          </section>
+        );
+      })}
       {gauge.map((b, i) => (
         <section key={i} className="prose gauge">
           <h3>{b.title}</h3>
-          {pickUnitLines(b.lines.filter((l) => !l.includes('\t')), view.units ?? 'metric').map((l, j) => <p key={j}><T view={view} text={l} /></p>)}
+          {pickUnitLines(b.lines.filter((l) => !l.includes('\t') && !CAPTION_RE.test(l)), view.units ?? 'metric').map((l, j) => <p key={j}><T view={view} text={l} /></p>)}
         </section>
       ))}
     </div>
