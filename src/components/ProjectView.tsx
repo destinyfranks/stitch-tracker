@@ -415,6 +415,8 @@ function SizingPage({ view, onSize }: { view: ViewCtx; onSize: (i: number) => vo
   const notes = sizing.flatMap((b) => b.lines.filter((l) => !hasSize(l) && parseSizeList(l)?.length !== pattern.sizes.length));
   const captions = pattern.info.filter((b) => !sizing.includes(b)).flatMap((b) => b.lines.filter((l) => CAPTION_RE.test(l) && !l.includes('\t')));
   const fmt = (v: string) => (view.units ? applyUnits(v, view.units, { bare: true, order: view.order }) : v);
+  const [hoverCol, setHoverCol] = useState<number | null>(null);
+  const colClass = (i: number) => [i === progress.sizeIndex && 'on', i === hoverCol && 'col-hover'].filter(Boolean).join(' ');
 
   // keep the chosen size's column visible when the table is wider than the screen
   const tableRef = useRef<HTMLDivElement>(null);
@@ -443,7 +445,7 @@ function SizingPage({ view, onSize }: { view: ViewCtx; onSize: (i: number) => vo
               <tr>
                 <th>{view.units ? (view.units === 'metric' ? 'cm' : 'in') : ''}</th>
                 {pattern.sizes.map((s, i) => (
-                  <th key={i} className={i === progress.sizeIndex ? 'on' : ''} aria-sort={undefined}>
+                  <th key={i} className={colClass(i)} onMouseEnter={() => setHoverCol(i)} onMouseLeave={() => setHoverCol(null)}>
                     <button className="size-pick" onClick={() => onSize(i)} aria-pressed={i === progress.sizeIndex} aria-label={`Choose size ${s}`}>{s}</button>
                   </th>
                 ))}
@@ -458,7 +460,7 @@ function SizingPage({ view, onSize }: { view: ViewCtx; onSize: (i: number) => vo
                   <tr key={r}>
                     <th scope="row">{prefix || b.title}</th>
                     {first.values!.map((v, i) => (
-                      <td key={i} className={'pickable' + (i === progress.sizeIndex ? ' on' : '')} onClick={() => onSize(i)}>
+                      <td key={i} className={'pickable ' + colClass(i)} onClick={() => onSize(i)} onMouseEnter={() => setHoverCol(i)} onMouseLeave={() => setHoverCol(null)}>
                         {fmt(v).split(/\s*\/\s*/).map((part, k, arr) => (
                           <Fragment key={k}><span className="nowrap">{part}{k < arr.length - 1 ? ' /' : ''}</span>{k < arr.length - 1 ? ' ' : ''}</Fragment>
                         ))}

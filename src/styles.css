@@ -98,7 +98,7 @@ abbr[title] { text-decoration: underline dotted var(--muted); text-underline-off
 .byline { font-size: 1.05rem; color: var(--ink-2); }
 .title-input { font-size: 2rem; font-weight: 600; max-width: 640px; }
 .head-actions { display: flex; gap: 4px; align-items: center; }
-.lede { font-size: 1.05rem; }
+.lede { font-size: 1.05rem; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
 .size-editor { display: grid; gap: 6px; max-width: 640px; color: var(--muted); }
 .menu { position: relative; }
 .menu summary::-webkit-details-marker { display: none; }
@@ -162,7 +162,9 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
 .size-pick:hover { text-decoration: underline; text-underline-offset: 4px; }
 .size-pick:focus-visible { outline: 2px solid var(--ink); }
 .size-table td.pickable { cursor: pointer; }
-.size-table td.pickable:not(.on):hover { background: color-mix(in srgb, var(--mark) 45%, transparent); }
+/* hovering any cell highlights that size's whole column */
+.size-table th.col-hover:not(.on), .size-table td.col-hover:not(.on) { background: color-mix(in srgb, var(--mark) 45%, var(--card)); }
+.size-table th.col-hover { cursor: pointer; }
 .size-table .on { background: var(--mark); color: var(--mark-ink); font-weight: 700; }
 
 /* Materials checklist */
