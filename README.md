@@ -36,6 +36,9 @@ Runs as a **web app** (any modern browser, works offline after first load) and a
   (IndexedDB) automatically.
 - Keyboard: <kbd>Space</kbd> finishes the current step, <kbd>+</kbd>/<kbd>−</kbd> count rows.
 
+**Live website:** https://destinyfranks.github.io/stitch-tracker/ — rebuilt automatically
+(tests, then build) on every push to `main` by `.github/workflows/deploy.yml`.
+
 ## Run it
 
 Requires Node.js 18+.
