@@ -1,4 +1,4 @@
-# Pattern Interpreter 🧶
+# Pattern Parser 🧶
 
 Turn a knitting pattern PDF into an interactive progress tracker. Pick your size,
 and every `80 (88, 96, 104)` in the pattern becomes just *your* number.
@@ -21,7 +21,7 @@ Runs as a **web app** (any modern browser, works offline after first load) and a
     number of sizes from the size groups in the text
   - materials, yarn, needles, gauge, finished measurements, abbreviations
   - sections (Yoke, Body, Sleeves…), sub-headings, and every row/round/instruction
-- **Size picker**: choose your size and every number becomes yours (highlighted). Hover a
+- **Size picker**: choose your size in the dropdown or by clicking its column in the Sizing table and every number becomes yours (highlighted). Hover a
   highlighted number to see all sizes.
 - **Centimeters / Inches**: where the pattern gives both (`92 / 37`, `700g (24.7 oz)`,
   `8mm / US 11`, or a line per system), show only the system you knit in.
@@ -30,15 +30,15 @@ Runs as a **web app** (any modern browser, works offline after first load) and a
 - **Hides steps that aren't for your size**, like "For sizes XL and 2XL only", or steps where
   your size reads `–` / `0`.
 - **Progress tracking**: check off steps, “You are here” marker, per-section and overall
-  progress bars, a row counter per section, and repeat tallies (`Rep rows 1–2 27 more times`
-  → 0 / 27) that auto-complete the step when you hit the target.
+  progress rings, and repeat tallies (`Rep rows 1–2 27 more times` → 0 / 27) that
+  auto-complete the step when you hit the target.
 - **Abbreviation tooltips** (k2tog, ssk, M1L, …), merged with the pattern's own glossary.
 - **Original PDF side-by-side**: click `p.3` on any step to jump to that page (charts, photos).
 - **Edit mode** to fix anything the parser got wrong: rename sizes, edit/move/delete/add
   steps and sections.
-- **Notes**, **backup/restore** (.json), multiple projects. Everything is saved locally
+- **Notes** and multiple projects. Everything is saved locally
   (IndexedDB) automatically.
-- Keyboard: <kbd>Space</kbd> finishes the current step, <kbd>+</kbd>/<kbd>−</kbd> count rows.
+- Keyboard: <kbd>Space</kbd> finishes the current step.
 
 **Live website:** https://destinyfranks.github.io/stitch-tracker/ — rebuilt automatically
 (tests, then build) on every push to `main` by `.github/workflows/deploy.yml`.

@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { InfoBlock, Project, Section, Step, StepKind } from '../lib/types';
 import { SizeText } from './SizeText';
-import { Counter } from './Counter';
 import { PdfPane } from './PdfPane';
 import { abbreviationPairs, buildGlossary } from '../lib/glossary';
 import { parseSizeList, segment } from '../lib/sizes';
@@ -28,7 +27,6 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
   const [editing, setEditing] = useState(false);
   const [showPdf, setShowPdf] = useState(false);
   const [pdfPage, setPdfPage] = useState(1);
-  const [hideOther, setHideOther] = useState(true);
   const glossary = useMemo(() => buildGlossary(pattern.info), [pattern.info]);
   const allText = useMemo(() => [...pattern.info.flatMap((b) => b.lines), ...pattern.sections.flatMap((s) => s.steps.map((st) => st.text))], [pattern]);
   const showUnits = useMemo(() => hasBothSystems(allText), [allText]);
@@ -46,11 +44,10 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
   const setProgress = (patch: Partial<Project['progress']>) => update((p) => ({ ...p, progress: { ...p.progress, ...patch } }));
   const toggle = (id: string, value?: boolean) =>
     update((p) => { p.progress.done[id] = value ?? !p.progress.done[id]; return p; });
-  const setCounter = (n: number) => section && update((p) => { p.progress.counters[section.id] = n; return p; });
   const editPattern = (fn: (pat: Project['pattern']) => void) => update((p) => { fn(p.pattern); return p; });
   const go = (id: string) => { setProgress({ activeSection: id }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
-  // Keyboard: space/enter = finish current step, +/- = row counter
+  // Keyboard: space/enter = finish the current step
   const stateRef = useRef({ current, section, progress });
   stateRef.current = { current, section, progress };
   useEffect(() => {
@@ -59,8 +56,6 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
       const { current, section, progress } = stateRef.current;
       if (!section) return;
       if ((e.key === ' ' || e.key === 'Enter') && current) { e.preventDefault(); toggle(current.id, true); }
-      if (e.key === '+' || e.key === '=' || e.key === 'ArrowUp') { e.preventDefault(); setCounter((progress.counters[section.id] ?? 0) + 1); }
-      if (e.key === '-' || e.key === 'ArrowDown') { e.preventDefault(); setCounter(Math.max(0, (progress.counters[section.id] ?? 0) - 1)); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -73,14 +68,6 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
 
   const openPage = (n: number) => { setPdfPage(Math.min(Math.max(1, n), pattern.pageCount)); setShowPdf(true); };
 
-  function exportBackup() {
-    const blob = new Blob([JSON.stringify({ app: 'stitch-tracker', version: 1, project }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${pattern.title.replace(/[^\w\- ]+/g, '').trim() || 'pattern'}.stitch.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
 
   const view: ViewCtx = { project, glossary, units, order };
   const pageTitle = section ? section.title : PAGES[active] ?? 'Introduction';
@@ -107,7 +94,6 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
             <details className="menu">
               <summary className="text-btn" aria-label="More actions">•••</summary>
               <div className="menu-pop">
-                <button onClick={exportBackup}>Export backup (.json)</button>
                 {pdf && <button onClick={() => { if (confirm('Re-read the PDF with the latest version of the reader? Your size and notes are kept, but checkmarks, counters and edits are reset.')) onReparse(); }}>Re-read PDF</button>}
                 <button onClick={() => { if (confirm('Clear all checkmarks, counters and tallies for this project?')) setProgress({ done: {}, counters: {}, repeats: {} }); }}>Reset progress</button>
               </div>
@@ -174,7 +160,7 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
 
           <div className="panel">
             {active === INFO && <IntroPage view={view} onStart={() => firstOpen && go(firstOpen.id)} />}
-            {active === SIZING && <SizingPage view={view} />}
+            {active === SIZING && <SizingPage view={view} onSize={(i) => setProgress({ sizeIndex: i })} />}
             {active === MATERIALS && <MaterialsPage view={view} onToggleNeed={(key) => toggle(key)} />}
             {active === NOTES && (
               <textarea className="notes" value={progress.notes} onChange={(e) => setProgress({ notes: e.target.value })} placeholder="Modifications, yarn dye lot, where you left off…" rows={14} aria-label="My notes" />
@@ -188,19 +174,13 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
                       update((p) => { p.pattern.sections = p.pattern.sections.filter((s) => s.id !== section.id); p.progress.activeSection = INFO; return p; });
                     }}>Delete section</button>
                   ) : (
-                    <>
-                      <span className="muted small">{(() => { const st = sectionStats(section, pattern, progress); return `${st.done} of ${st.total} steps done`; })()}</span>
-                      <label className="switch small">
-                        <input type="checkbox" checked={hideOther} onChange={(e) => setHideOther(e.target.checked)} />
-                        Hide steps for other sizes
-                      </label>
-                    </>
+                    <span className="muted small">{(() => { const st = sectionStats(section, pattern, progress); return `${st.done} of ${st.total} steps done`; })()}</span>
                   )}
                 </div>
                 <ol className="steps">
                   {section.steps.map((step, i) => {
                     const applies = stepApplies(step, pattern.sizes, progress.sizeIndex);
-                    if (!applies && hideOther && !editing) return null;
+                    if (!applies && !editing) return null; // steps for other sizes are hidden
                     return editing ? (
                       <EditStep
                         key={step.id}
@@ -251,12 +231,6 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
               </>
             )}
           </div>
-          {section && !editing && (
-            <div className="dock">
-              <Counter value={progress.counters[section.id] ?? 0} onChange={setCounter} label="Row counter" />
-              <span className="muted small kbd-hint">Space: finish step · +/−: count rows</span>
-            </div>
-          )}
         </main>
 
         {showPdf && <PdfPane bytes={pdf} page={pdfPage} pageCount={pattern.pageCount} onPage={(n) => setPdfPage(Math.min(Math.max(1, n), pattern.pageCount))} onClose={() => setShowPdf(false)} />}
@@ -322,7 +296,6 @@ function StepItem({ step, view, applies, isCurrent, onToggle, onTally, onPage }:
         {done && <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.5l2.6 2.6L11 4.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
       </button>
       <div className="step-body" onClick={(e) => { if (applies && !(e.target as HTMLElement).closest('button, abbr')) onToggle(); }}>
-        {isCurrent && <span className="here">You are here</span>}
         {step.label && <span className="label"><T view={view} text={step.label} /></span>}
         <span className="text">
           <T view={view} text={step.text} />
@@ -432,7 +405,7 @@ function IntroPage({ view, onStart }: { view: ViewCtx; onStart: () => void }) {
   );
 }
 
-function SizingPage({ view }: { view: ViewCtx }) {
+function SizingPage({ view, onSize }: { view: ViewCtx; onSize: (i: number) => void }) {
   const { pattern, progress } = view.project;
   const { need, sizing, other } = classify(pattern.info);
   const hasSize = (l: string) => segment(l, pattern.sizes.length).some((s) => s.kind === 'size');
@@ -459,7 +432,7 @@ function SizingPage({ view }: { view: ViewCtx }) {
       {pattern.sizes.length > 1 && (
         <p className="size-summary">
           You’re making size <strong>{pattern.sizes[progress.sizeIndex]}</strong>
-          <span className="muted"> · {pattern.sizes.length} sizes: {pattern.sizes.join(', ')}</span>
+          <span className="muted"> · click a size in the table to switch</span>
         </p>
       )}
       {captions.map((c, j) => <p key={`c${j}`} className="muted">{c.replace(/^my versions for inspiration \(size \w+\)\s*/i, '')}</p>)}
@@ -469,7 +442,11 @@ function SizingPage({ view }: { view: ViewCtx }) {
             <thead>
               <tr>
                 <th>{view.units ? (view.units === 'metric' ? 'cm' : 'in') : ''}</th>
-                {pattern.sizes.map((s, i) => <th key={i} className={i === progress.sizeIndex ? 'on' : ''}>{s}</th>)}
+                {pattern.sizes.map((s, i) => (
+                  <th key={i} className={i === progress.sizeIndex ? 'on' : ''} aria-sort={undefined}>
+                    <button className="size-pick" onClick={() => onSize(i)} aria-pressed={i === progress.sizeIndex} aria-label={`Choose size ${s}`}>{s}</button>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -481,7 +458,7 @@ function SizingPage({ view }: { view: ViewCtx }) {
                   <tr key={r}>
                     <th scope="row">{prefix || b.title}</th>
                     {first.values!.map((v, i) => (
-                      <td key={i} className={i === progress.sizeIndex ? 'on' : ''}>
+                      <td key={i} className={'pickable' + (i === progress.sizeIndex ? ' on' : '')} onClick={() => onSize(i)}>
                         {fmt(v).split(/\s*\/\s*/).map((part, k, arr) => (
                           <Fragment key={k}><span className="nowrap">{part}{k < arr.length - 1 ? ' /' : ''}</span>{k < arr.length - 1 ? ' ' : ''}</Fragment>
                         ))}

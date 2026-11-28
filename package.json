@@ -1,6 +1,6 @@
 {
   "name": "stitch-tracker",
-  "productName": "Pattern Interpreter",
+  "productName": "Pattern Parser",
   "version": "1.0.0",
   "description": "Turn knitting pattern PDFs into a size-aware progress tracker",
   "private": true,
@@ -22,7 +22,7 @@
   },
   "build": {
     "appId": "app.stitchtracker.desktop",
-    "productName": "Pattern Interpreter",
+    "productName": "Pattern Parser",
     "files": [
       "dist/**/*",
       "electron/**/*"

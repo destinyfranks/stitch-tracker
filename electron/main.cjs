@@ -37,7 +37,7 @@ function createWindow() {
     width: 1280,
     height: 860,
     minWidth: 380,
-    title: 'Pattern Interpreter',
+    title: 'Pattern Parser',
     backgroundColor: '#f4f1ea',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });

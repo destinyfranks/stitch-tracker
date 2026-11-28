@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import type { Project } from '../lib/types';
 import { overallStats } from '../lib/progress';
 
@@ -7,18 +6,13 @@ interface Props {
   onUpload: () => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
-  onImportBackup: (file: File) => void;
 }
 
-export function Library({ projects, onUpload, onOpen, onDelete, onImportBackup }: Props) {
-  const backup = useRef<HTMLInputElement>(null);
-
+export function Library({ projects, onUpload, onOpen, onDelete }: Props) {
   return (
     <main className="library">
       <div className="library-head">
         <h2 className="section-title">Your projects</h2>
-        <button className="text-btn" onClick={() => backup.current?.click()}>Restore backup</button>
-        <input ref={backup} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onImportBackup(f); e.target.value = ''; }} />
       </div>
 
       {projects.length === 0 ? (
@@ -26,7 +20,7 @@ export function Library({ projects, onUpload, onOpen, onDelete, onImportBackup }
           <p><strong>No patterns yet.</strong></p>
           <p className="muted">
             Use <button className="link" onClick={onUpload}>Upload pattern</button> (or drop a PDF anywhere on this page).
-            Pattern Interpreter reads the sizes, materials and every row, and builds a checklist you can follow one size at a time.
+            Pattern Parser reads the sizes, materials and every row, and builds a checklist you can follow one size at a time.
           </p>
         </div>
       ) : (

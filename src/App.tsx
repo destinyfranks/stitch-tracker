@@ -122,19 +122,6 @@ export default function App() {
     }
   }
 
-  async function importBackup(file: File) {
-    try {
-      const data = JSON.parse(await file.text());
-      if (data?.app !== 'stitch-tracker' || !data.project?.pattern) throw new Error('Not a Stitch Tracker backup file.');
-      const project: Project = { ...data.project, id: data.project.id ?? uid('p') };
-      await saveProject(project);
-      setProjects(await listProjects());
-      setOpenId(project.id);
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
-
   const project = projects.find((p) => p.id === openId);
 
   return (
@@ -142,7 +129,7 @@ export default function App() {
       <header className="site-head">
         <div className="site-head-inner">
           <div>
-            <h1><a href="#" onClick={(e) => { e.preventDefault(); setOpenId(null); }}>Pattern Interpreter</a></h1>
+            <h1><a href="#" onClick={(e) => { e.preventDefault(); setOpenId(null); }}>Pattern Parser</a></h1>
             <p>Anything you upload is private to you.</p>
           </div>
           <div className="site-actions">
@@ -179,7 +166,6 @@ export default function App() {
             onUpload={() => fileInput.current?.click()}
             onOpen={setOpenId}
             onDelete={async (id) => { await deleteProject(id); setProjects(await listProjects()); }}
-            onImportBackup={importBackup}
           />
         )}
       </div>
