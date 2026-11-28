@@ -68,6 +68,14 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
 
   const openPage = (n: number) => { setPdfPage(Math.min(Math.max(1, n), pattern.pageCount)); setShowPdf(true); };
   const closePdf = useCallback(() => setShowPdf(false), []);
+  const viewPdf = () => openPage(current?.page ?? section?.steps[0]?.page ?? 1);
+  const menuRef = useRef<HTMLDetailsElement>(null);
+  // close the ••• menu when tapping anywhere else
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => { if (menuRef.current?.open && !menuRef.current.contains(e.target as Node)) menuRef.current.removeAttribute('open'); };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, []);
 
 
   const view: ViewCtx = { project, glossary, units, order };
@@ -90,11 +98,14 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
           {pattern.designer && <span className="byline">by {pattern.designer}</span>}
           <span className="spacer" />
           <div className="head-actions">
-            <button className="text-btn" onClick={() => openPage(current?.page ?? section?.steps[0]?.page ?? 1)}>View PDF</button>
-            <button className={'text-btn' + (editing ? ' on' : '')} onClick={() => setEditing((v) => !v)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</button>
-            <details className="menu">
+            <button className="text-btn wide-only" onClick={viewPdf}>View PDF</button>
+            <button className={'text-btn wide-only' + (editing ? ' on' : '')} onClick={() => setEditing((v) => !v)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</button>
+            <details className="menu" ref={menuRef}>
               <summary className="text-btn" aria-label="More actions">•••</summary>
-              <div className="menu-pop">
+              {/* every choice closes the menu; on phones View PDF and Edit live here too */}
+              <div className="menu-pop" onClick={() => menuRef.current?.removeAttribute('open')}>
+                <button className="narrow-only" onClick={viewPdf}>View PDF</button>
+                <button className="narrow-only" onClick={() => setEditing((v) => !v)}>{editing ? 'Done editing' : 'Edit'}</button>
                 {pdf && <button onClick={() => { if (confirm('Re-read the PDF with the latest version of the reader? Your size and notes are kept, but checkmarks, counters and edits are reset.')) onReparse(); }}>Re-read PDF</button>}
                 <button onClick={() => { if (confirm('Clear all checkmarks, counters and tallies for this project?')) setProgress({ done: {}, counters: {}, repeats: {} }); }}>Reset progress</button>
               </div>
@@ -143,8 +154,8 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
             <div className="controls">
               {units && (
                 <div className="seg" role="group" aria-label="Units">
-                  <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setProgress({ units: 'metric' })}><span className="long">Centimeters</span><span className="short" aria-hidden="true">cm</span></button>
-                  <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setProgress({ units: 'imperial' })}><span className="long">Inches</span><span className="short" aria-hidden="true">in</span></button>
+                  <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setProgress({ units: 'metric' })}><span className="long">Centimeters</span><span className="short" aria-hidden="true">CM</span></button>
+                  <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setProgress({ units: 'imperial' })}><span className="long">Inches</span><span className="short" aria-hidden="true">IN</span></button>
                 </div>
               )}
               {pattern.sizes.length > 1 && (

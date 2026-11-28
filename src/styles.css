@@ -117,6 +117,7 @@ abbr[title] { text-decoration: underline dotted var(--muted); text-underline-off
 .menu-pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.12); padding: 6px; display: grid; min-width: 220px; z-index: 20; }
 .menu-pop button { all: unset; padding: 9px 12px; border-radius: 6px; cursor: pointer; }
 .menu-pop button:hover { background: var(--band); }
+.narrow-only, .menu-pop .narrow-only { display: none; }
 
 /* Body: nav + main (+ PDF) */
 .project-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: start; }
@@ -292,4 +293,12 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
   .pdf-scroll { padding: 8px; }
   .pdf-title { display: none; }
   .edit-grid { grid-template-columns: 1fr; }
+  /* phones: View PDF and Edit move into the ••• menu */
+  .wide-only { display: none; }
+  .menu-pop .narrow-only { display: block; }
+  .title-row { flex-wrap: nowrap; align-items: flex-start; }
+  .title-row h1 { flex: 1; min-width: 0; }
+  .title-row .spacer { display: none; }
+  .head-actions { margin-top: 6px; }
+  .menu summary { font-size: 1.2rem; padding: 6px 12px; }
 }
