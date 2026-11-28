@@ -60,15 +60,22 @@ export const STANDARD: Record<string, string> = {
   'rh': 'right hand',
 };
 
-/** Merge in the pattern's own abbreviation list ("ssk – slip slip knit; pm = place marker"). */
+/** Split "sts = stitches ch = chain k2tog – knit two together" into [abbr, meaning] pairs. */
+export function abbreviationPairs(text: string): [string, string][] {
+  const out: [string, string][] = [];
+  for (const part of text.split(/\s*[;\n]\s*/)) {
+    const re = /([A-Za-z0-9&/]{1,10})\s*(?:=|–|—|:|\s-\s)\s*(.+?)(?=\s+[A-Za-z0-9&/]{1,10}\s*(?:=|–|—|:|\s-\s)\s|$)/g;
+    for (const m of part.matchAll(re)) out.push([m[1], m[2].trim().replace(/[,.]$/, '')]);
+  }
+  return out;
+}
+
+/** Merge in the pattern's own abbreviation list. */
 export function buildGlossary(info: InfoBlock[]): Record<string, string> {
   const g = { ...STANDARD };
   for (const b of info) {
     if (!/abbrev|glossary|stitch guide/i.test(b.title)) continue;
-    for (const part of b.lines.join('; ').split(/\s*;\s*|\n/)) {
-      const m = part.match(/^([A-Za-z0-9&/]{1,10})\s*(?:[–—=:]|-\s)\s*(.{3,80})$/);
-      if (m) g[m[1].toLowerCase()] = m[2].trim();
-    }
+    for (const line of b.lines) for (const [k, v] of abbreviationPairs(line)) g[k.toLowerCase()] = v;
   }
   return g;
 }

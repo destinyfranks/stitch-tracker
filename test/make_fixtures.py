@@ -133,3 +133,53 @@ drops = [
 ]
 build('harbour-cardigan.pdf', drops)
 print('ok2')
+
+# --- Designer layout: same-size headings in another font, nine sizes over two tables,
+#     comma-separated yarn amounts, intro prose with no instructions until "Body".
+hd = ParagraphStyle('hd', fontName='Times-Roman', fontSize=10, leading=13, spaceBefore=8, spaceAfter=4)
+c9 = ParagraphStyle('c9', fontName='Helvetica', fontSize=9, leading=11)
+def T(rows, widths):
+    t = Table([[Paragraph(c, c9) for c in r] for r in rows], colWidths=widths)
+    t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE')]))
+    return t
+amounts = ', '.join(f'{700 + 50*i}g ({round((700 + 50*i) / 28.35, 1)} oz) / {700 + 50*i}m ({round((700 + 50*i) * 1.094)} yds)' for i in range(9))
+lash = ', '.join('100g (3.5 oz) / 420m (459 yds)' for _ in range(9))
+fluffy = [
+    P('Cloud Cardigan', title),
+    P('The Cloud Cardigan is a soft, fluffy cardigan for cold days. It works in any colour, and stripes look great too.'),
+    P('Share your version with the hashtag #cloudcardigan. Enjoy knitting!'),
+    P('Description', hd),
+    P('The fluffy parts can be knitted or crocheted; instructions for both are included.'),
+    P('The body is worked back and forth from the bottom up to the armholes, then split into a back and two fronts.'),
+    P('Important: this cardigan has an oversized fit. Between sizes mostly the width changes.'),
+    P('Gauge', hd),
+    P('10cm x 10cm = 12 stitches x 16 rows in stockinette on 8mm needles.'),
+    P('Measurements of the finished cardigan (in cm / inch):'),
+    T([['Measurements<br/>in cm/inch', 'XS', 'S', 'M', 'L', 'XL'],
+       ['Bust circ.', '92 / 37', '100 / 40', '108 / 43', '116 / 46', '124 / 49'],
+       ['Length', '39 / 15', '40 / 16', '41 / 16', '42 / 17', '43 / 17'],
+       ['Sleeve circ.', '48 - 36 / 19 - 14', '48 - 36 / 19 - 14', '48 - 36 / 19 - 14', '50 - 38 / 20 - 15', '50 - 38 / 20 - 15']],
+      [90, 52, 52, 52, 52, 52]),
+    Spacer(1, 10),
+    T([['Measurements in cm', 'XXL', '3XL', '4XL', '5XL'],
+       ['Bust circ.', '132 / 52', '140 / 55', '148 / 58', '156 / 61'],
+       ['Length', '44 / 17', '45 / 18', '46 / 18', '47 / 19'],
+       ['Sleeve circ.', '50 - 38 / 20 - 15', '52 - 40 / 20 - 16', '52 - 40 / 20 - 16', '52 - 40 / 20 - 16']],
+      [90, 52, 52, 52, 52]),
+    P('Materials', hd),
+    P('Circular needles 8mm and 7mm with 80cm cables<br/>8mm crochet hook<br/>Scissors<br/>Darning needle<br/>Stitch markers<br/>5 buttons of any choice'),
+    P('Yarn', hd),
+    P(amounts + ' of super chunky yarn.'),
+    P(lash + ' of fluffy lash yarn.'),
+    P('Abbreviations', hd),
+    P('sts = stitches ch = chain'),
+    P('k2tog = knit two together RND = round'),
+    PageBreak(),
+    P('Body', hd),
+    P('Using 8mm needles and long tail cast on, CO 60 (66, 72, 78, 84, 90, 96, 102, 108) sts.'),
+    P('Row 1 (WS): Purl.'),
+    P('Row 2 (RS): Knit.'),
+    P('Rep rows 1-2 until the body measures 20 cm.'),
+]
+build('cloud-cardigan.pdf', fluffy)
+print('ok3')

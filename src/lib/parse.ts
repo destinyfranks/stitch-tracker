@@ -41,7 +41,7 @@ function isAllCaps(t: string) {
 
 type Level = 0 | 1 | 2; // 0 = not a heading
 
-function headingLevel(l: Line, body: number): Level {
+function headingLevel(l: Line, body: number, bodyFont?: string): Level {
   const t = l.text.replace(/:$/, '').trim();
   if (l.text.includes('\t')) return 0; // table row
   if (t.length > 48 || t.split(/\s+/).length > 7) return 0;
@@ -55,9 +55,22 @@ function headingLevel(l: Line, body: number): Level {
   const caps = isAllCaps(t);
   if (big || (caps && l.size >= body * 1.05)) return 1;
   if (caps || l.bold || l.size >= body * 1.08) return 2;
+  // same size, but set in a different typeface than the body text (common in designer PDFs)
+  const words = t.split(/\s+/).length;
+  if (bodyFont && l.font && l.font !== bodyFont && words <= 5 && /^[A-Z]/.test(t) && !/\d/.test(t)) return 2;
+  // a known heading word standing alone: "Gauge", "Materials", "Abbreviations"
+  if (words <= 3 && (INFO_HEADING_RE.test(t) || SECTION_KEYWORD_RE.test(t)) && /^[A-Z]/.test(t) && !/\d/.test(t) && t.length <= 30 && headingWordsOnly(t)) return 2;
   // plain-text heading on its own line like "Sleeves" or "Finishing:"
   if (SECTION_KEYWORD_RE.test(t) && t.split(/\s+/).length <= 4 && l.gapBefore > l.size * 1.3) return 2;
   return 0;
+}
+
+/** The whole line is the keyword (plus a few words), not a sentence that starts with one: "Yarn" yes, "Yarn is held double" no. */
+function headingWordsOnly(t: string) {
+  const m = t.match(INFO_HEADING_RE) ?? t.match(SECTION_KEYWORD_RE);
+  if (!m) return false;
+  const rest = t.slice(m[0].length).trim();
+  return rest === '' || /^(\(.*\)|&\s*\w+|and\s+\w+|\w+)$/i.test(rest);
 }
 
 interface Para { text: string; page: number }
@@ -68,8 +81,22 @@ function joinLine(prev: string, next: string) {
   return prev + ' ' + next;
 }
 
+const colWidthCache = new WeakMap<Line, number>();
+/** Is this line much narrower than the widest line starting at the same x on its page? */
+function lineIsShort(l: Line, lines: Line[]) {
+  if (l.x0 === undefined || l.x1 === undefined || l.text.includes('\t')) return false;
+  let w = colWidthCache.get(l);
+  if (w === undefined) {
+    w = 0;
+    for (const o of lines) if (o.page === l.page && o.x0 !== undefined && o.x1 !== undefined && Math.abs(o.x0 - l.x0) < 4 && !o.text.includes('\t')) w = Math.max(w, o.x1 - o.x0);
+    colWidthCache.set(l, w);
+  }
+  // ignore pages/columns that are themselves narrow (captions, tables)
+  return w > 200 && l.x1 - l.x0 < w * 0.6 && !/[-,]$|\b(?:and|or|of|the|a|to|with|in)$/i.test(l.text);
+}
+
 /** Group lines into heading-delimited blocks of paragraphs. */
-function toBlocks(lines: Line[], body: number, startIndex: number): Block[] {
+function toBlocks(lines: Line[], body: number, startIndex: number, bodyFont?: string): Block[] {
   const blocks: Block[] = [{ paras: [] }];
   const maxLen = new Map<number, number>();
   for (const l of lines) maxLen.set(l.page, Math.max(maxLen.get(l.page) ?? 0, l.text.length));
@@ -78,7 +105,7 @@ function toBlocks(lines: Line[], body: number, startIndex: number): Block[] {
   let prev: Line | null = null;
   for (let i = startIndex; i < lines.length; i++) {
     const l = lines[i];
-    const lvl = headingLevel(l, body);
+    const lvl = headingLevel(l, body, bodyFont);
     if (lvl) {
       blocks.push({ heading: { text: l.text.replace(/:$/, '').trim(), level: lvl, page: l.page }, paras: [] });
       cur = null;
@@ -86,7 +113,8 @@ function toBlocks(lines: Line[], body: number, startIndex: number): Block[] {
       continue;
     }
     const block = blocks[blocks.length - 1];
-    const prevShort = prev && prev.text.length < (maxLen.get(prev.page) ?? 80) * 0.7 && /[.:!)\]]$/.test(prev.text);
+    // A line that stops well short of its column's width ends a paragraph (or is a list item).
+    const prevShort = prev && (lineIsShort(prev, lines) || (prev.text.length < (maxLen.get(prev.page) ?? 80) * 0.7 && /[.:!)\]]$/.test(prev.text)));
     const newPara =
       !cur ||
       l.gapBefore > l.size * 1.6 ||
@@ -135,10 +163,146 @@ function isRepeat(t: string) {
   return REPEAT_RE.test(withoutStitchRepeats) || /^rep(?:eat)?\s+(?:the\s+)?(?:last\s+|prev(?:ious)?\s+)?(?:\d+\s+)?(?:rows?|rnds?|rounds?)\b/i.test(withoutStitchRepeats);
 }
 
+/** "k2tog = knit two together  RND = round" — an abbreviation list, not an instruction. */
+const isGlossary = (t: string) => (t.match(/\s[=–—]\s/g)?.length ?? 0) >= 1 && !/[.!?]\s+[A-Z]/.test(t) && t.length < 200;
+
+const STARTS_INSTRUCTION_RE =
+  /^(?:cast on|co\b|with (?:mc|cc|smaller|larger|\d|the (?:smaller|larger|main|right|wrong))|using \d|work\b|knit\b|purl\b|pick up|join\b|place\b|pm\b|bind off|bo\b|change to|continue|cont\b|turn\b|rep(?:eat)?\b|next\b|sl(?:ip)?\b|[kp]\d)/i;
+
+function isInstruction(st: Step) {
+  if (st.kind === 'row' || st.kind === 'repeat') return true;
+  if (isGlossary(st.text)) return false;
+  return KNIT_SIGNAL_RE.test(st.text) || STARTS_INSTRUCTION_RE.test(st.text);
+}
+
+/** A short title-like line that ended up as a step (e.g. a heading the layout didn't mark). */
+function looksLikeHeading(t: string) {
+  const s = t.replace(/:$/, '').trim();
+  return s.length <= 40 && s.split(/\s+/).length <= 5 && /^[A-Z]/.test(s) && !/[.,;!?\d]/.test(s) && !/\t/.test(s);
+}
+
+/**
+ * Walk the pattern in reading order. Everything before the first real knitting
+ * instruction is introduction, and anything under an info heading (Gauge, Yarn,
+ * Abbreviations…) is too, wherever it appears. The rest is the checklist.
+ */
+function splitIntroduction(sections: Section[], addInfo: (title: string, text: string) => void): Section[] {
+  let started = false; // seen the first instruction
+  const out: Section[] = [];
+  for (const sec of sections) {
+    // info: title of the intro block we're filling; strict = it's a real info heading (stays info even if it looks like knitting)
+    let info: { title: string; strict: boolean } | null = INFO_HEADING_RE.test(sec.title) && headingWordsOnly(sec.title)
+      ? { title: sec.title, strict: true }
+      : started ? null : { title: sec.title === 'Pattern' ? 'About' : sec.title, strict: false };
+    let pendingHeading: Step | null = null;
+    const keep: Step[] = [];
+    for (const st of sec.steps) {
+      const heading = st.kind === 'heading' || (st.kind === 'instruction' && looksLikeHeading(st.text));
+      if (heading) {
+        const title = st.text.replace(/:$/, '').trim();
+        if (INFO_HEADING_RE.test(title) && headingWordsOnly(title)) { info = { title, strict: true }; pendingHeading = null; continue; }
+        if (started) { info = null; keep.push({ ...st, kind: 'heading', text: title }); continue; }
+        info = { title, strict: false };
+        pendingHeading = { ...st, kind: 'heading', text: title };
+        continue;
+      }
+      if (info && (info.strict || !isInstruction(st))) {
+        addInfo(info.title, (st.label ? `${st.label}: ` : '') + st.text);
+        continue;
+      }
+      if (!started) {
+        started = true;
+        // the heading right before the first instruction ("Body") titles the work, not the intro
+        if (pendingHeading && pendingHeading.text !== sec.title) keep.push(pendingHeading);
+      }
+      info = null;
+      pendingHeading = null;
+      keep.push(st);
+    }
+    if (keep.some((st) => st.kind !== 'heading')) {
+      // a section whose first step is a heading: use it as the section title if the section was a catch-all
+      if (keep[0].kind === 'heading' && (sec.title === 'Pattern' || INFO_HEADING_RE.test(sec.title) || !sections.slice(0, sections.indexOf(sec)).length)) {
+        out.push({ ...sec, title: keep[0].text, steps: keep.slice(1) });
+      } else out.push({ ...sec, steps: keep });
+    }
+  }
+  return out;
+}
+
+const SIZE_TOKEN_RE = /^(?:\d?X{0,4}[SML]|X{1,4}L|\d+XL|XXS|One|OS)$/i;
+const HEADER_LABEL_RE = /^(?:measurements?|finished|sizes?|size|in|cm|inch(?:es)?|cm\/inch|cm\/in|\(?in\s+cm\s*\/\s*inch\)?|:)$/i;
+
+/** "Measurements XS S M L XL" / "Size\tXS\tS\tM" → ["XS","S","M","L","XL"] */
+export function sizeHeader(text: string): string[] | null {
+  const tokens = text.replace(/\t/g, ' ').split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < tokens.length && HEADER_LABEL_RE.test(tokens[i])) i++;
+  const rest = tokens.slice(i);
+  if (rest.length < 2 || rest.length > 12) return null;
+  if (!rest.every((t) => SIZE_TOKEN_RE.test(t))) return null;
+  return rest.map((t) => t.toUpperCase());
+}
+
+/** Split a measurement row into label + values: "Bust circ. 92 / 37 100 / 40" or tab-separated cells. */
+function tableRow(line: string): { label: string; values: string[] } | null {
+  if (line.includes('\t')) {
+    const cells = line.split('\t').map((c) => c.trim());
+    return { label: cells[0], values: cells.slice(1).filter(Boolean) };
+  }
+  const m = line.match(/^([A-Za-z][A-Za-z .'’()\/-]{1,30}?)\s+(?=\d)(.+)$/);
+  if (!m) return null;
+  const VALUE = /\d[\d.,]*(?:\s*(?:cm|in|"|”))?(?:\s*[-–]\s*\d[\d.,]*(?:\s*(?:cm|in|"|”))?)?(?:\s*\/\s*\d[\d.,]*(?:\s*(?:cm|in|"|”))?(?:\s*[-–]\s*\d[\d.,]*(?:\s*(?:cm|in|"|”))?)?)?/g;
+  const values = m[2].match(VALUE) ?? [];
+  if (values.length < 2 || m[2].replace(VALUE, '').trim() !== '') return null;
+  return { label: m[1].trim(), values: values.map((v) => v.trim()) };
+}
+
+/**
+ * Tidy measurement tables in the intro: drop size-header rows and unit captions,
+ * turn rows into one cell per size, and join rows split across two tables
+ * (e.g. XS–XL on one table and XXL–5XL on the next).
+ */
+function normalizeTables(info: InfoBlock[], sizes: string[]) {
+  const n = sizes.length;
+  const upper = sizes.map((x) => x.toUpperCase());
+  const byLabel = new Map<string, { block: number; index: number; label: string; values: string[] }[]>();
+  const outs: string[][] = info.map(() => []);
+  info.forEach((b, bi) => {
+    const out = outs[bi];
+    for (const l of b.lines) {
+      const header = sizeHeader(l);
+      if (header && header.every((x) => upper.includes(x))) continue;
+      if (l.includes('\t') && l.split('\t').map((c) => c.trim()).filter(Boolean).slice(-n).join('|') === sizes.join('|')) continue;
+      if (/^(?:measurements?\s*(?:in)?|\(?(?:in\s+)?(?:cm|inch(?:es)?|in)(?:\s*\/\s*(?:cm|inch(?:es)?|in))?\)?)$/i.test(l.trim())) continue;
+      const row = n >= 2 ? tableRow(l) : null;
+      if (row && row.values.length <= n) {
+        const key = row.label.toLowerCase().replace(/[^a-z]/g, '');
+        const list = byLabel.get(key) ?? [];
+        list.push({ block: bi, index: out.length, label: row.label, values: row.values });
+        byLabel.set(key, list);
+        out.push(row.values.length === n ? [row.label, ...row.values].join('\t') : l);
+        continue;
+      }
+      out.push(l);
+    }
+  });
+  // join rows split over two tables (possibly under different headings)
+  const drop = new Set<string>();
+  for (const parts of byLabel.values()) {
+    if (parts.length < 2) continue;
+    if (parts.reduce((a, p) => a + p.values.length, 0) !== n) continue;
+    const [first, ...rest] = parts;
+    outs[first.block][first.index] = [first.label, ...parts.flatMap((p) => p.values)].join('\t');
+    rest.forEach((p) => drop.add(`${p.block}:${p.index}`));
+  }
+  info.forEach((b, bi) => { b.lines = outs[bi].filter((_, i) => !drop.has(`${bi}:${i}`)); });
+}
+
 /** Pick the size list: explicit "Sizes:" line, then "To fit" line, then infer from size groups. */
-function detectSizes(lines: Line[], info: InfoBlock[]): string[] {
+function detectSizes(lines: Line[], info: InfoBlock[], paragraphs: string[]): string[] {
   const all = lines.map((l) => l.text);
-  const counts = all.flatMap(groupCounts).filter((n) => n >= 2);
+  // count size groups per paragraph: lists like the yarn amounts often wrap over several lines
+  const counts = paragraphs.flatMap(groupCounts).filter((n) => n >= 2);
   const freq = new Map<number, number>();
   for (const n of counts) freq.set(n, (freq.get(n) ?? 0) + 1);
   const mode = [...freq.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -161,16 +325,28 @@ function detectSizes(lines: Line[], info: InfoBlock[]): string[] {
     const m = t.match(/^to fit(?:\s+(?:bust|chest|head|waist|hip|size|age))?\s*(?:circumference)?\s*[:\-–]?\s*(.+)$/i);
     if (m) candidates.push(m[1]);
   }
+  // a list is plausible if some size group in the text has that many values
+  const plausible = (n: number) => !mode || n === mode || (freq.get(n) ?? 0) >= 2;
   for (const c of candidates) {
     const list = parseSizeList(c.replace(/\s*(?:\(|\[)?\s*(?:shown|sample)[^)\]]*[\)\]]?/i, '').trim());
-    if (list && (!mode || list.length === mode)) return list.map((s) => s.replace(/[:.]$/, ''));
+    if (list && plausible(list.length)) return list.map((s) => s.replace(/[:.]$/, ''));
   }
+  // measurement-table headers, possibly split over two tables ("XS S M L XL" … "XXL 3XL 4XL 5XL")
+  const headers = all.map(sizeHeader).filter((h): h is string[] => !!h);
+  const union: string[] = [];
+  for (const h of headers) for (const x of h) if (!union.includes(x)) union.push(x);
+  if (union.length >= 2 && plausible(union.length)) return union;
+  const single = headers.find((h) => plausible(h.length));
+  if (single) return single;
   if (mode && (freq.get(mode) ?? 0) >= 2) return Array.from({ length: mode }, (_, i) => `Size ${i + 1}`);
   return ['One size'];
 }
 
 export function parsePattern(lines: Line[], fileName: string, pageCount: number): Pattern {
   const body = median(lines.map((l) => l.size));
+  const fontChars = new Map<string, number>();
+  for (const l of lines) if (l.font) fontChars.set(l.font, (fontChars.get(l.font) ?? 0) + l.text.length);
+  const bodyFont = [...fontChars.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 
   // Title = biggest text among the first lines of page 1
   const firstPage = lines.filter((l) => l.page === 1).slice(0, 10);
@@ -185,7 +361,9 @@ export function parsePattern(lines: Line[], fileName: string, pageCount: number)
   }
 
   const startIndex = lines.indexOf(firstPage[titleIdx]) + 1;
-  const blocks = toBlocks(lines, body, Math.max(0, startIndex));
+  const blocks = toBlocks(lines, body, Math.max(0, startIndex), bodyFont);
+  // drop empty/garbage paragraphs (stray symbols, image placeholders)
+  for (const b of blocks) b.paras = b.paras.filter((p) => /[A-Za-z0-9]/.test(p.text));
 
   const info: InfoBlock[] = [];
   const addInfo = (title: string, text: string) => {
@@ -228,39 +406,12 @@ export function parsePattern(lines: Line[], fileName: string, pageCount: number)
 
   // drop empty sections; trailing heading-only steps
   const cleaned = sections.filter((s) => s.steps.some((st) => st.kind !== 'heading'));
-  const sizes = detectSizes(lines, info);
+  const sizes = detectSizes(lines, info, blocks.flatMap((b) => b.paras.map((p) => p.text)));
 
 
-  // Everything before the first section that actually has knitting instructions is
-  // introduction (story, construction notes, materials…), not part of the checklist.
-  const instructional = (sec: Section) =>
-    sec.steps.some((st) => st.kind === 'row' || st.kind === 'repeat' || KNIT_SIGNAL_RE.test(st.text));
-  const firstWork = cleaned.findIndex(instructional);
-  const toInfo = (sec: Section) => {
-    for (const st of sec.steps) addInfo(sec.title, st.kind === 'heading' ? st.text.replace(/:?$/, ':') : (st.label ? `${st.label}: ` : '') + st.text);
-  };
-  let work = cleaned;
-  if (firstWork > 0) {
-    cleaned.slice(0, firstWork).forEach(toInfo);
-    work = cleaned.slice(firstWork);
-  }
-  // Info-titled sections later on (e.g. "Notes" with no instructions) also belong in the intro.
-  work = work.filter((sec) => (INFO_HEADING_RE.test(sec.title) && !instructional(sec) ? (toInfo(sec), false) : true));
-  // Leading prose in the first section ("This sweater is worked top-down…")
-  if (work[0]) {
-    const steps = work[0].steps;
-    let n = 0;
-    while (n < steps.length && steps[n].kind === 'instruction' && !KNIT_SIGNAL_RE.test(steps[n].text) && steps[n].text.length > 90) n++;
-    if (n && n < steps.length) addInfo('About', steps.splice(0, n).map((st) => st.text).join('\n\n'));
-  }
+  const work = splitIntroduction(cleaned, addInfo);
 
-  // The size header row of a measurement table is shown as the table header, not a line of info.
-  for (const b of info) {
-    b.lines = b.lines.filter((l) => {
-      const cells = l.split('\t').map((c) => c.trim()).filter(Boolean);
-      return !(l.includes('\t') && cells.slice(-sizes.length).join('|') === sizes.join('|'));
-    });
-  }
+  normalizeTables(info, sizes);
 
   return { title, designer, sizes, info: info.filter((b) => b.lines.length), sections: work, pageCount, fileName };
 }

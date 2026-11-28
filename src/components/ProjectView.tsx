@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Project, Section, Step, StepKind } from '../lib/types';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { InfoBlock, Project, Section, Step, StepKind } from '../lib/types';
 import { SizeText } from './SizeText';
 import { Counter } from './Counter';
 import { PdfPane } from './PdfPane';
-import { buildGlossary } from '../lib/glossary';
+import { abbreviationPairs, buildGlossary } from '../lib/glossary';
 import { appliesToSize, parseSizeList, segment } from '../lib/sizes';
 import { nextStep, overallStats, repeatTarget, resolved, sectionStats } from '../lib/progress';
 import { uid } from '../lib/parse';
@@ -374,10 +374,24 @@ function IntroView({ project, glossary, onToggleNeed, onStart }: {
   const sizing = pattern.info.filter((b) => SIZE_RE.test(b.title) && !need.includes(b) && !gauge.includes(b));
   const other = pattern.info.filter((b) => !about.includes(b) && !need.includes(b) && !gauge.includes(b) && !sizing.includes(b));
 
-  // every line with per-size values (outside the materials list) goes in the size table
-  const tableRows = [...sizing, ...other].flatMap((b) => b.lines.filter(hasSize).map((l) => ({ b, l })));
+  // Table rows go in the size table wherever they appear; other per-size lines (outside
+  // the materials list) do too when they sit under a sizing heading.
+  const isTableRow = (l: string) => l.includes('\t') && hasSize(l);
+  const tableRows = pattern.info.filter((b) => !need.includes(b)).flatMap((b) =>
+    b.lines.filter((l) => isTableRow(l) || (hasSize(l) && (sizing.includes(b) || other.includes(b)))).map((l) => ({ b, l })));
+  const shown = (b: InfoBlock) => b.lines.filter((l) => !isTableRow(l) && !(hasSize(l) && (sizing.includes(b) || other.includes(b))));
   const sizeName = pattern.sizes[progress.sizeIndex];
   const firstSection = pattern.sections[0];
+
+  // keep the chosen size's column visible when the table is wider than the screen
+  const tableRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const wrap = tableRef.current;
+    const cell = wrap?.querySelector<HTMLElement>('th.on');
+    if (wrap && cell && wrap.scrollWidth > wrap.clientWidth) {
+      wrap.scrollTo({ left: cell.offsetLeft - wrap.clientWidth / 2 + cell.offsetWidth / 2, behavior: 'smooth' });
+    }
+  }, [progress.sizeIndex]);
 
   return (
     <div className="info">
@@ -391,7 +405,7 @@ function IntroView({ project, glossary, onToggleNeed, onStart }: {
           {about.map((b, i) => (
             <div key={i}>
               {!/^about$/i.test(b.title) && <h3>{b.title}</h3>}
-              {b.lines.flatMap((l) => l.split(/\n\n+/)).map((l, j) => <p key={j}>{st(l)}</p>)}
+              {shown(b).flatMap((l) => l.split(/\n\n+/)).map((l, j) => <p key={j}>{st(l)}</p>)}
             </div>
           ))}
         </section>
@@ -422,15 +436,15 @@ function IntroView({ project, glossary, onToggleNeed, onStart }: {
       {gauge.map((b, i) => (
         <section key={i} className="info-block">
           <h3>{b.title}</h3>
-          {b.lines.map((l, j) => <p key={j}>{st(l)}</p>)}
+          {shown(b).map((l, j) => <p key={j}>{st(l)}</p>)}
         </section>
       ))}
 
-      {(pattern.sizes.length > 1 || sizing.length > 0) && (
+      {(tableRows.length > 0 || sizing.some((b) => shown(b).length)) && (
         <section className="info-block">
           <h3>Sizes & measurements</h3>
           {pattern.sizes.length > 1 && tableRows.length > 0 && (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={tableRef}>
               <table className="size-table">
                 <thead>
                   <tr>
@@ -448,7 +462,14 @@ function IntroView({ project, glossary, onToggleNeed, onStart }: {
                     return (
                       <tr key={r}>
                         <th scope="row">{prefix || b.title}</th>
-                        {first.values!.map((v, i) => <td key={i} className={i === progress.sizeIndex ? 'on' : ''}>{v}{unit}</td>)}
+                        {first.values!.map((v, i) => (
+                          // keep "48 - 36" together; allow a line break only after " / "
+                          <td key={i} className={i === progress.sizeIndex ? 'on' : ''}>
+                            {v.split(/\s*\/\s*/).map((part, k, arr) => (
+                              <Fragment key={k}><span className="nowrap">{part}{k < arr.length - 1 ? ' /' : ''}</span>{k < arr.length - 1 ? ' ' : ''}</Fragment>
+                            ))}{unit}
+                          </td>
+                        ))}
                       </tr>
                     );
                   })}
@@ -465,12 +486,17 @@ function IntroView({ project, glossary, onToggleNeed, onStart }: {
       {other.length > 0 && (
         <div className="info-grid">
           {other.map((b, i) => {
-            const lines = b.lines.filter((l) => !hasSize(l));
+            const lines = shown(b);
             if (!lines.length) return null;
+            const pairs = /abbrev|glossary/i.test(b.title) ? lines.flatMap(abbreviationPairs) : [];
             return (
               <section key={i} className="info-block">
                 <h3>{b.title}</h3>
-                {lines.map((l, j) => <p key={j}>{st(l)}</p>)}
+                {pairs.length >= lines.length ? (
+                  <dl className="abbr-list">
+                    {pairs.map(([k, v], j) => <div key={j}><dt>{k}</dt><dd>{v}</dd></div>)}
+                  </dl>
+                ) : lines.map((l, j) => <p key={j}>{st(l)}</p>)}
               </section>
             );
           })}

@@ -28,6 +28,54 @@ const ALT_ANY_RE = new RegExp(String.raw`(?<![\d.,])${AV}\s*\(\s*${AV}\s*\)(?:\s
 /** Dash style: 92-100-108-116 — any length ≥ 3, used for counting. */
 const DASH_ANY_RE = new RegExp(String.raw`(?<![\d.,\w])${NUMU}(?:\s*[-–]\s*${NUMU}){2,}(?![\d.,])`, 'g');
 
+// Comma-list style: "700g (24.7 oz) / 700m (765 yds), 750g (26.5 oz) / 750m (820 yds), …"
+// Each value must carry a unit so "Rows 1, 3, 5" is never mistaken for sizes.
+const U = String.raw`(?:g|kg|m|yds?|yards?|oz|cm|mm|in|inch(?:es)?|"|”|sts|stitches|skeins?|balls?|hanks?|rows|rnds)`;
+const ONE = String.raw`\d+(?:[.,]\d+)?\s*${U}(?![A-Za-z])(?:\s*\([^()]{1,24}\))?`;
+const MEAS = String.raw`${ONE}(?:\s*\/\s*${ONE})?`;
+const MEAS_FULL_RE = new RegExp(String.raw`^${MEAS}$`);
+const MEAS_START_RE = new RegExp(String.raw`^${MEAS}`);
+const MEAS_END_RE = new RegExp(String.raw`${MEAS}$`);
+
+/** Find comma-separated runs of measurements; returns [start, end, values][] in text offsets. */
+function commaRuns(text: string): { start: number; end: number; values: string[] }[] {
+  // split at commas outside parentheses, remembering offsets
+  const parts: { s: number; e: number }[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (c === ',' && depth === 0) { parts.push({ s: from, e: i }); from = i + 1; }
+  }
+  parts.push({ s: from, e: text.length });
+  const runs: { start: number; end: number; values: string[] }[] = [];
+  let i = 0;
+  while (i < parts.length) {
+    // first value may follow some text ("Yarn: 700g …")
+    const firstText = text.slice(parts[i].s, parts[i].e);
+    const fm = firstText.trimEnd().match(MEAS_END_RE);
+    if (!fm || i + 1 >= parts.length) { i++; continue; }
+    const values = [fm[0].trim()];
+    const start = parts[i].s + firstText.trimEnd().length - fm[0].length;
+    let j = i + 1;
+    let end = parts[i].e;
+    while (j < parts.length) {
+      const seg = text.slice(parts[j].s, parts[j].e);
+      const t = seg.trim();
+      const lead = seg.length - seg.trimStart().length;
+      if (MEAS_FULL_RE.test(t)) { values.push(t); end = parts[j].e; j++; continue; }
+      const sm = t.match(MEAS_START_RE);
+      if (sm) { values.push(sm[0]); end = parts[j].s + lead + sm[0].length; j++; }
+      break;
+    }
+    if (values.length >= 3) runs.push({ start, end, values });
+    i = Math.max(j, i + 1);
+  }
+  return runs;
+}
+
 const exactCache = new Map<number, RegExp[]>();
 /** Regexes that match a size group with exactly n values, in each supported style. */
 function exactRegexes(n: number): RegExp[] {
@@ -71,7 +119,9 @@ export function groupCounts(text: string): number[] {
   const cells = tableCells(text);
   if (cells) {
     const values = /[A-Za-z]{2}/.test(cells[0]) || cells[0] === '' ? cells.slice(1) : cells;
-    if (values.length >= 2 && values.every((v) => /\d/.test(v) || isNotApplicable(v))) out.push(values.length);
+    // numeric cells only (not a header row like "XXL 3XL 4XL"), and mostly filled in
+    const numeric = values.filter((v) => /^\d/.test(v) && !/^\d*X+L$/i.test(v));
+    if (values.length >= 2 && numeric.length >= values.length / 2 && values.every((v) => numeric.includes(v) || isNotApplicable(v))) out.push(values.length);
     return out;
   }
   // the alternating style contains pieces that look like "5 (5)", so count it first and skip what it covers
@@ -80,6 +130,7 @@ export function groupCounts(text: string): number[] {
     out.push(m[0].replace(/[()]/g, '|').split('|').filter((v) => v.trim()).length);
     taken.push([m.index!, m.index! + m[0].length]);
   }
+  for (const r of commaRuns(text)) { out.push(r.values.length); taken.push([r.start, r.end]); }
   const free = (i: number) => !taken.some(([a, b]) => i >= a && i < b);
   for (const m of text.matchAll(GROUP_RE)) if (free(m.index!)) out.push(splitValues(m[1], m[3]).length);
   for (const m of text.matchAll(DASH_ANY_RE)) if (free(m.index!)) out.push(m[0].split(/\s*[-–]\s*/).length);
@@ -112,6 +163,7 @@ export function segment(text: string, sizeCount: number): Segment[] {
       }
     });
   }
+  if (sizeCount >= 3) for (const r of commaRuns(text)) if (r.values.length === sizeCount) found.push(r);
   // keep the earliest, longest non-overlapping matches
   found.sort((a, b) => a.start - b.start || b.end - a.end);
   const segs: Segment[] = [];

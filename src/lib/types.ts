@@ -6,6 +6,8 @@ export interface Line {
   y: number;         // baseline y (top of page = larger)
   gapBefore: number; // vertical distance from previous line on the same page (0 for first)
   bold: boolean;
+  /** dominant font family of the line */
+  font?: string;
   /** separate cells when the line has wide gaps (tables) */
   cells?: Cell[];
   /** horizontal extent of the line */

@@ -173,8 +173,11 @@ mark.sz, .sz { background: var(--mark); color: var(--mark-ink); padding: 0 4px; 
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .size-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .size-table th, .size-table td { padding: 8px 12px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.size-table td { white-space: normal; font-size: 0.92rem; min-width: 4.5em; }
-.size-table th[scope='row'] { text-align: left; font-weight: 600; white-space: normal; min-width: 140px; }
+.size-table td { white-space: normal; font-size: 0.92rem; min-width: 4.5em; padding: 8px 6px; }
+.size-table thead th:not(:first-child) { padding: 8px 6px; }
+/* keep row labels visible while the size columns scroll */
+.size-table th[scope='row'], .size-table thead th:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; box-shadow: 1px 0 0 var(--line); }
+.size-table th[scope='row'] { text-align: left; font-weight: 600; white-space: normal; min-width: 96px; }
 .size-table tr:last-child > * { border-bottom: 0; }
 .size-table .on { background: var(--mark); color: var(--mark-ink); font-weight: 700; }
 
@@ -188,6 +191,11 @@ mark.sz, .sz { background: var(--mark); color: var(--mark-ink); padding: 0 4px; 
 .needs input { width: auto; accent-color: var(--done); transform: translateY(2px); }
 .needs .have > label > span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
 .need-kind { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); margin-right: 4px; }
+.nowrap { white-space: nowrap; }
+.abbr-list { margin: 6px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; }
+.abbr-list div { display: flex; gap: 8px; }
+.abbr-list dt { font-weight: 700; min-width: 3.5em; }
+.abbr-list dd { margin: 0; color: var(--muted); }
 .info-block .table-wrap { margin: 8px 0; }
 .notes textarea { margin-top: 12px; line-height: 1.6; }
 

@@ -72,6 +72,7 @@ export async function extractLines(doc: PdfDoc): Promise<Line[]> {
         const cells: Cell[] = [];
         let size = 0;
         let boldChars = 0;
+        const fontChars = new Map<string, number>();
         let chars = 0;
         for (const it of row) {
           // pdf.js emits blank spacer items for wide gaps; the gap itself is what we measure
@@ -91,6 +92,8 @@ export async function extractLines(doc: PdfDoc): Promise<Line[]> {
           const n = it.str.trim().length;
           chars += n;
           if (fontIsBold(it.fontName)) boldChars += n;
+          const fam = fontFamily(realNames[it.fontName] ?? content.styles[it.fontName]?.fontFamily ?? it.fontName);
+          fontChars.set(fam, (fontChars.get(fam) ?? 0) + n);
         }
         for (const c of cells) c.text = c.text.replace(/\s+/g, ' ').trim();
         const kept = cells.filter((c) => c.text);
@@ -103,6 +106,7 @@ export async function extractLines(doc: PdfDoc): Promise<Line[]> {
           page: p, size, y,
           gapBefore: prevY === null ? 0 : prevY - y,
           bold: chars > 0 && boldChars / chars > 0.6,
+          font: [...fontChars.entries()].sort((a, b) => b[1] - a[1])[0]?.[0],
         });
         prevY = y;
       }
@@ -118,7 +122,12 @@ export async function extractLines(doc: PdfDoc): Promise<Line[]> {
 function removeRunningHeaders(pages: Line[][]): Line[][] {
   const norm = (t: string) => t.toLowerCase().replace(/\d+/g, '#').trim();
   // footer text glued to a page number on the same baseline: "© 2026 Me   Page 3"
-  pages = pages.map((ls) => ls.map((l) => ({ ...l, text: l.text.replace(/\s+(?:page\s*)?\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?$/i, (m) => (/page|of|\//i.test(m) ? '' : m)) })));
+  // Only on the first/last lines of a page, and never inside table rows ("116 / 46" is a measurement).
+  pages = pages.map((ls) => ls.map((l, i) => {
+    const edge = i < 2 || i >= ls.length - 2;
+    if (!edge || l.text.includes('\t')) return l;
+    return { ...l, text: l.text.replace(/\s+(?:page\s*\d{1,3}(?:\s*(?:of|\/)\s*\d{1,3})?|\d{1,3}\s*(?:of|\/)\s*\d{1,3})$/i, '') };
+  }));
   const counts = new Map<string, number>();
   if (pages.length >= 2) {
     for (const lines of pages) {
@@ -156,6 +165,8 @@ export function rebuildTables(lines: Line[]): Line[] {
     const first = lines[i];
     if ((first.cells?.length ?? 0) < 3) { out.push(first); i++; continue; }
     const run = [first];
+    const above = out[out.length - 1];
+    if (above && above.page === first.page && first.gapBefore < first.size * 1.6 && !above.cells && isLabelLine(above, first)) run.unshift(out.pop()!);
     let j = i + 1;
     while (j < lines.length) {
       const n = lines[j];
@@ -178,10 +189,20 @@ function alignsWith(l: Line, run: Line[]) {
   const centers = run.flatMap((r) => (r.cells ?? []).slice(1).map((c) => (c.x + c.end) / 2));
   if (centers.some((c) => Math.abs(c - mid) < l.size * 1.5)) return true;
   // a row label on its own line, left of every value column (its values wrapped above/below)
-  const valueCells = run.flatMap((r) => (r.cells ?? []).filter((c) => /\d/.test(c.text)));
-  if (!valueCells.length) return false;
-  const firstCol = Math.min(...valueCells.map((c) => c.x));
-  return /[A-Za-z]{2}/.test(l.text) && (l.x1 ?? l.x0) < firstCol - l.size * 0.5 && l.text.length <= 30;
+  return run.some((r) => r.cells) && isLabelLine(l, ...run);
+}
+
+/** A short text line sitting in the label column of the table formed by `rows`. */
+function isLabelLine(l: Line, ...rows: Line[]) {
+  if (l.x0 === undefined || !/[A-Za-z]{2}/.test(l.text) || l.text.length > 30) return false;
+  const multi = rows.filter((r) => r.cells);
+  const digitCells = multi.flatMap((r) => r.cells!.filter((c) => /\d/.test(c.text)));
+  const firstCol = Math.min(...(digitCells.length ? digitCells : multi.flatMap((r) => r.cells!)).map((c) => c.x));
+  if ((l.x1 ?? l.x0) >= firstCol - l.size * 0.5) return false;
+  // if the table already has a label column, the line must line up with it (not a heading at the page margin)
+  const labelXs = [...rows.filter((r) => !r.cells && r !== l).map((r) => r.x0!), ...multi.map((r) => r.cells![0].x).filter((x) => x < firstCol - l.size)];
+  if (labelXs.length) return Math.abs(Math.min(...labelXs) - l.x0) < l.size * 1.5;
+  return true;
 }
 
 function mergeRun(run: Line[]): Line[] {
@@ -251,4 +272,9 @@ function joinWrapped(parts: string[]) {
     const units = /(cm|mm|in|"|”|g|m|yds?|oz)\.?$/i.test(acc) && /^[\d½¼¾(]/.test(p);
     return acc + (units ? ' / ' : ' ') + p;
   }, '');
+}
+
+/** "ABCDEF+Montserrat-SemiBold" → "montserrat" (family only, so bold/italic of the body font don't count as different). */
+export function fontFamily(name: string) {
+  return name.replace(/^[A-Z]{6}\+/, '').split(/[-,]/)[0].replace(/(MT|PS|Std|Pro)$/,'').toLowerCase().trim();
 }

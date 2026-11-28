@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { appliesToSize, parseSizeList, resolveForSize, segment } from '../src/lib/sizes';
 import { repeatTarget } from '../src/lib/progress';
+import { abbreviationPairs } from '../src/lib/glossary';
 import { loadPatternFromBytes } from './node-loader';
 
 const load = async (f: string) => loadPatternFromBytes(new Uint8Array(await readFile(`test/fixtures/${f}`)), f);
@@ -39,6 +40,10 @@ describe('size groups', () => {
     expect(parseSizeList('S, M, L')).toEqual(['S', 'M', 'L']);
     expect(parseSizeList('18 [20, 22] in')).toEqual(['18 in', '20 in', '22 in']);
     expect(parseSizeList('Child (Adult)')).toEqual(['Child', 'Adult']);
+  });
+  it('splits abbreviation lists', () => {
+    expect(abbreviationPairs('sts = stitches ch = chain')).toEqual([['sts', 'stitches'], ['ch', 'chain']]);
+    expect(abbreviationPairs('k2tog = knit two together RND = round')).toEqual([['k2tog', 'knit two together'], ['RND', 'round']]);
   });
   it('computes repeat targets', () => {
     expect(repeatTarget('Rep Rnds 1-2 23 more times.')).toBe(23);
@@ -91,5 +96,25 @@ describe('PDF parsing', () => {
     const p = await load('harbour-cardigan.pdf');
     expect(p.sizes).toEqual(['S', 'M', 'L', 'XL', 'XXL']);
     expect(resolveForSize(p.sections[0].steps[0].text, 5, 4)).toBe('Cast on 228 stitches with circular needle 5 mm.');
+  });
+
+  it('handles a designer layout: same-size headings, split tables, comma-listed yarn', async () => {
+    const p = await load('cloud-cardigan.pdf');
+    expect(p.sizes).toEqual(['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL']);
+    // only the knitting is in the checklist; everything before it is introduction
+    expect(p.sections.map((s) => s.title)).toEqual(['Body']);
+    expect(p.info.map((b) => b.title)).toEqual(expect.arrayContaining(['About', 'Description', 'Gauge', 'Materials', 'Yarn', 'Abbreviations']));
+    // rows from both tables joined, last column kept (not mistaken for a page number)
+    const all = p.info.flatMap((b) => b.lines);
+    const bust = all.find((l) => l.startsWith('Bust circ.'))!;
+    expect(bust.split('\t')).toHaveLength(10);
+    expect(resolveForSize(bust, 9, 4)).toBe('Bust circ.: 124 / 49');
+    expect(resolveForSize(bust, 9, 8)).toBe('Bust circ.: 156 / 61');
+    // yarn amounts listed with commas, one per size
+    const yarn = p.info.find((b) => b.title === 'Yarn')!.lines[0];
+    expect(resolveForSize(yarn, 9, 2)).toBe('800g (28.2 oz) / 800m (875 yds) of super chunky yarn.');
+    // list items on separate lines stay separate
+    expect(p.info.find((b) => b.title === 'Materials')!.lines).toContain('Darning needle');
+    expect(resolveForSize(p.sections[0].steps[0].text, 9, 8)).toContain('CO 108 sts');
   });
 });
