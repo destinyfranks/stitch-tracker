@@ -67,6 +67,7 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
   }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openPage = (n: number) => { setPdfPage(Math.min(Math.max(1, n), pattern.pageCount)); setShowPdf(true); };
+  const closePdf = useCallback(() => setShowPdf(false), []);
 
 
   const view: ViewCtx = { project, glossary, units, order };
@@ -74,7 +75,7 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
   const firstOpen = pattern.sections.find((s) => sectionStats(s, pattern, progress).pct < 1) ?? pattern.sections[0];
 
   return (
-    <div className={'project' + (showPdf ? ' with-pdf' : '')}>
+    <div className="project">
       <div className="project-top">
         <button className="back" onClick={onBack}>
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3m4-4L3 8l4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -89,7 +90,7 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
           {pattern.designer && <span className="byline">by {pattern.designer}</span>}
           <span className="spacer" />
           <div className="head-actions">
-            <button className={'text-btn' + (showPdf ? ' on' : '')} onClick={() => setShowPdf((v) => !v)} aria-pressed={showPdf}>View PDF</button>
+            <button className="text-btn" onClick={() => openPage(current?.page ?? section?.steps[0]?.page ?? 1)}>View PDF</button>
             <button className={'text-btn' + (editing ? ' on' : '')} onClick={() => setEditing((v) => !v)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</button>
             <details className="menu">
               <summary className="text-btn" aria-label="More actions">•••</summary>
@@ -233,8 +234,8 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
           </div>
         </main>
 
-        {showPdf && <PdfPane bytes={pdf} page={pdfPage} pageCount={pattern.pageCount} onPage={(n) => setPdfPage(Math.min(Math.max(1, n), pattern.pageCount))} onClose={() => setShowPdf(false)} />}
       </div>
+      {showPdf && <PdfPane bytes={pdf} page={pdfPage} onClose={closePdf} />}
     </div>
   );
 }
