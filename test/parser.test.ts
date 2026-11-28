@@ -23,7 +23,18 @@ describe('size groups', () => {
     expect(appliesToSize('For sizes XL and 2XL only: work Rnd 1 once more.', sizes, 5)).toBe(true);
     expect(appliesToSize('Rep 0 (0, -, -, 2, 3) times', sizes, 2)).toBe(false);
   });
+  it('resolves alternating and dash styles', () => {
+    expect(resolveForSize('Cast on 88 (96) 104 (112) 120 sts.', 5, 3)).toBe('Cast on 112 sts.');
+    expect(resolveForSize('Cast on 152-168-184-204-228 stitches.', 5, 1)).toBe('Cast on 168 stitches.');
+    // "Rows 1-4" is not a size group for a 5-size pattern
+    expect(resolveForSize('Rows 1-4: knit.', 5, 2)).toBe('Rows 1-4: knit.');
+  });
+  it('resolves table rows', () => {
+    expect(resolveForSize('Sleeve circ.\t48 - 36 cm\t48 - 36 cm\t50 - 38 cm', 3, 2)).toBe('Sleeve circ.: 50 - 38 cm');
+  });
   it('parses size lists', () => {
+    expect(parseSizeList('XS (S) M (L) XL (2XL) 3XL')).toEqual(['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']);
+    expect(parseSizeList('S - M - L - XL - XXL')).toEqual(['S', 'M', 'L', 'XL', 'XXL']);
     expect(parseSizeList('XS (S, M, L, XL)')).toEqual(['XS', 'S', 'M', 'L', 'XL']);
     expect(parseSizeList('S, M, L')).toEqual(['S', 'M', 'L']);
     expect(parseSizeList('18 [20, 22] in')).toEqual(['18 in', '20 in', '22 in']);
@@ -59,5 +70,26 @@ describe('PDF parsing', () => {
     expect(p.sizes).toEqual(['18 in', '20 in', '22 in', '24 in']);
     expect(p.sections.map((s) => s.title)).toEqual(['Brim', 'Crown']);
     expect(p.sections[1].steps.some((s) => s.label === 'Rnd 2 and all even rnds')).toBe(true);
+  });
+
+  it('rebuilds measurement tables and moves intro text out of the checklist', async () => {
+    const p = await load('fjord-sweater.pdf');
+    expect(p.sizes).toEqual(['XS', 'S', 'M', 'L', 'XL']);
+    // intro prose is in the introduction, not in the steps
+    expect(p.info.map((b) => b.title)).toEqual(expect.arrayContaining(['Design', 'Construction', 'Yarn', 'Needles', 'Notions', 'Gauge']));
+    expect(p.sections.map((s) => s.title)).toEqual(['Neckband', 'Yoke', 'Body']);
+    const steps = p.sections.flatMap((s) => s.steps).map((s) => s.text).join(' ');
+    expect(steps).not.toMatch(/cold mornings|raglan increases, and short rows/);
+    // wrapped table cells are rejoined per size
+    const table = p.info.find((b) => b.title === 'Finished Measurements')!.lines;
+    expect(table).toContain('Sleeve circ.\t48 - 36 cm / 19 - 14 in\t48 - 36 cm / 19 - 14 in\t48 - 36 cm / 19 - 14 in\t50 - 38 cm / 20 - 15 in\t50 - 38 cm / 20 - 15 in');
+    expect(resolveForSize(table.find((l) => l.startsWith('Chest'))!, 5, 4)).toBe('Chest circ.: 120 cm / 47¼ in');
+    expect(resolveForSize(p.sections[0].steps[0].text, 5, 2)).toContain('cast on 104 sts');
+  });
+
+  it('parses a DROPS-style dash pattern', async () => {
+    const p = await load('harbour-cardigan.pdf');
+    expect(p.sizes).toEqual(['S', 'M', 'L', 'XL', 'XXL']);
+    expect(resolveForSize(p.sections[0].steps[0].text, 5, 4)).toBe('Cast on 228 stitches with circular needle 5 mm.');
   });
 });

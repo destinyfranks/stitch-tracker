@@ -66,6 +66,24 @@ export default function App() {
     saveTimer.current = window.setTimeout(() => saveProject(p), 250);
   };
 
+  async function reparse() {
+    if (!project || !pdf) return;
+    try {
+      const { patternFromPdf } = await import('./lib/pdf');
+      const pattern = await patternFromPdf(pdf, project.pattern.fileName);
+      const fresh = defaultProgress(pattern);
+      const next: Project = {
+        ...project,
+        pattern,
+        progress: { ...fresh, sizeIndex: Math.min(project.progress.sizeIndex, pattern.sizes.length - 1), focusSize: project.progress.focusSize, notes: project.progress.notes },
+      };
+      await saveProject(next);
+      setProjects(await listProjects());
+    } catch (e: any) {
+      alert(`Couldn't re-read the PDF: ${e?.message ?? e}`);
+    }
+  }
+
   async function importBackup(file: File) {
     try {
       const data = JSON.parse(await file.text());
@@ -90,7 +108,7 @@ export default function App() {
         </header>
       )}
       {project ? (
-        <ProjectView project={project} pdf={pdf} onChange={onChange} onBack={() => setOpenId(null)} />
+        <ProjectView project={project} pdf={pdf} onChange={onChange} onBack={() => setOpenId(null)} onReparse={reparse} />
       ) : (
         <Library
           projects={projects}

@@ -6,7 +6,14 @@ export interface Line {
   y: number;         // baseline y (top of page = larger)
   gapBefore: number; // vertical distance from previous line on the same page (0 for first)
   bold: boolean;
+  /** separate cells when the line has wide gaps (tables) */
+  cells?: Cell[];
+  /** horizontal extent of the line */
+  x0?: number;
+  x1?: number;
 }
+
+export interface Cell { x: number; end: number; text: string }
 
 export type StepKind = 'row' | 'instruction' | 'repeat' | 'heading';
 

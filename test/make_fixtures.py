@@ -77,3 +77,59 @@ hat = [
 ]
 build('riverstone-beanie.pdf', hat)
 print('ok')
+
+# --- Modern layout: intro prose, measurement table with wrapped cells, alternating sizes ---
+from reportlab.platypus import Table, TableStyle
+from reportlab.lib import colors
+cell = ParagraphStyle('cell', fontName='Helvetica', fontSize=9, leading=11, alignment=1)
+lab = ParagraphStyle('lab', fontName='Helvetica', fontSize=9, leading=11)
+def C(t): return Paragraph(t, cell)
+rows = [
+    ['', C('<b>XS</b>'), C('<b>S</b>'), C('<b>M</b>'), C('<b>L</b>'), C('<b>XL</b>')],
+    [Paragraph('Chest circ.', lab), C('88 cm<br/>34¾ in'), C('96 cm<br/>37¾ in'), C('104 cm<br/>41 in'), C('112 cm<br/>44 in'), C('120 cm<br/>47¼ in')],
+    [Paragraph('Length', lab), C('52 cm'), C('54 cm'), C('56 cm'), C('58 cm'), C('60 cm')],
+    [Paragraph('Sleeve circ.', lab), C('48 - 36 cm<br/>19 - 14 in'), C('48 - 36 cm<br/>19 - 14 in'), C('48 - 36 cm<br/>19 - 14 in'), C('50 - 38 cm<br/>20 - 15 in'), C('50 - 38 cm<br/>20 - 15 in')],
+]
+t = Table(rows, colWidths=[90, 70, 70, 70, 70, 70])
+t.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('LINEBELOW', (0, 0), (-1, -1), 0.5, colors.grey)]))
+modern = [
+    P('Fjord Sweater', title), P('by Example Studio'),
+    P('DESIGN', h1),
+    P('Fjord is a relaxed sweater with a deep yoke and a soft, airy fabric. It is a sweater for cold mornings by the water, worn over a shirt or on its own.'),
+    P('The sweater is worked top-down in one piece. The neckband is folded and sewn down, and the sleeves are picked up and worked in the round to the cuff.'),
+    P('CONSTRUCTION', h1),
+    P('The yoke is shaped with raglan increases, and short rows at the back neck raise the back. The body and sleeves are worked in stockinette.'),
+    P('SIZE', h1), P('XS (S) M (L) XL'),
+    P('FINISHED MEASUREMENTS', h1), t,
+    P('MATERIALS', h1),
+    P('Yarn: 5 (5) 6 (6) 7 skeins of fingering weight mohair blend'),
+    P('Needles: 4 mm (US 6) circular needles, 40 and 80 cm; 3.5 mm (US 4) for ribbing'),
+    P('Notions: Stitch markers, scrap yarn, tapestry needle'),
+    P('GAUGE', h1), P('22 sts x 30 rows = 10 x 10 cm in stockinette on 4 mm needles'),
+    PageBreak(),
+    P('NECKBAND', h1),
+    P('Using 3.5 mm needle, cast on 96 (100) 104 (108) 112 sts. Join to work in the round and pm at BOR.'),
+    P('Rnd 1: *K1 tbl, p1; rep from * to end.'),
+    P('Repeat Rnd 1 until neckband measures 6 cm.'),
+    P('YOKE', h1),
+    P('Change to 4 mm needle. Knit 1 rnd, increasing 8 (12) 12 (16) 20 sts evenly.'),
+    P('Inc rnd: *K to 1 st before marker, M1R, k1, sm, k1, M1L; rep from * 3 more times.'),
+    P('Rep inc rnd every other rnd 18 (20) 22 (24) 26 more times.'),
+    P('BODY', h1),
+    P('Work in stockinette until body measures 30 (31) 32 (33) 34 cm from underarm. Work rib for 5 cm and bind off.'),
+]
+build('fjord-sweater.pdf', modern)
+
+# --- DROPS-style dash-separated sizes ---
+drops = [
+    P('Harbour Cardigan', title),
+    P('SIZE: S - M - L - XL - XXL'),
+    P('YARN: 300-350-400-450-500 g of aran yarn'),
+    P('NEEDLES: circular needle 5 mm'),
+    P('BODY', h1),
+    P('Cast on 152-168-184-204-228 stitches with circular needle 5 mm.'),
+    P('Work rib for 4 cm. Continue in stockinette until piece measures 38-39-40-41-42 cm.'),
+    P('Rows 1-4: knit.'),
+]
+build('harbour-cardigan.pdf', drops)
+print('ok2')

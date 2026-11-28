@@ -1,4 +1,4 @@
-import type { Line } from './types';
+import type { Cell, Line } from './types';
 
 // Minimal structural types so this works with both the browser and Node builds of pdf.js.
 interface TextItem { str: string; transform: number[]; width: number; height: number; fontName: string; hasEOL?: boolean }
@@ -43,7 +43,10 @@ export async function extractLines(doc: PdfDoc): Promise<Line[]> {
     const leftOnly = items.filter((i) => i.transform[4] + i.width < mid - 5).length;
     const rightOnly = items.filter((i) => i.transform[4] > mid + 5).length;
     const crossing = items.length - leftOnly - rightOnly;
-    const twoCol = items.length > 30 && leftOnly > items.length * 0.3 && rightOnly > items.length * 0.3 && crossing < items.length * 0.08;
+    const numeric = (i: TextItem) => /^[\s\d.,/()\-–—"”'cmin½¼¾]*$/.test(i.str);
+    const rightItems = items.filter((i) => i.transform[4] > mid + 5);
+    const rightNumeric = rightItems.filter(numeric).length / Math.max(1, rightItems.length);
+    const twoCol = items.length > 30 && leftOnly > items.length * 0.3 && rightOnly > items.length * 0.3 && crossing < items.length * 0.08 && rightNumeric < 0.4;
     void xs;
 
     const columns = twoCol
@@ -53,38 +56,57 @@ export async function extractLines(doc: PdfDoc): Promise<Line[]> {
     const lines: Line[] = [];
     for (const col of columns) {
       const sorted = [...col].sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4]);
-      const rows: TextItem[][] = [];
+      const rows: { items: TextItem[]; y: number }[] = [];
       for (const it of sorted) {
         const h = Math.abs(it.transform[3]) || it.height || 10;
         const row = rows[rows.length - 1];
-        if (row && Math.abs(row[0].transform[5] - it.transform[5]) < h * 0.45) row.push(it);
-        else rows.push([it]);
+        if (row && Math.abs(row.y - it.transform[5]) < h * 0.4) {
+          row.items.push(it);
+          row.y = row.items.reduce((a, b) => a + b.transform[5], 0) / row.items.length;
+        } else rows.push({ items: [it], y: it.transform[5] });
       }
+      const colLines: Line[] = [];
       let prevY: number | null = null;
-      for (const row of rows) {
+      for (const { items: row, y } of rows) {
         row.sort((a, b) => a.transform[4] - b.transform[4]);
-        let text = '';
-        let endX = -Infinity;
+        const cells: Cell[] = [];
         let size = 0;
         let boldChars = 0;
         let chars = 0;
         for (const it of row) {
+          // pdf.js emits blank spacer items for wide gaps; the gap itself is what we measure
+          if (!it.str.trim()) continue;
           const h = Math.abs(it.transform[3]) || it.height || 10;
           const x = it.transform[4];
-          if (text && x - endX > h * 0.18 && !text.endsWith(' ') && !it.str.startsWith(' ')) text += ' ';
-          text += it.str;
-          endX = x + it.width;
+          const cell = cells[cells.length - 1];
+          const gap = cell ? x - cell.end : Infinity;
+          if (cell && gap < h * 1.1) {
+            if (gap > h * 0.18 && !cell.text.endsWith(' ') && !it.str.startsWith(' ')) cell.text += ' ';
+            cell.text += it.str;
+            cell.end = Math.max(cell.end, x + it.width);
+          } else {
+            cells.push({ x, end: x + it.width, text: it.str });
+          }
           size = Math.max(size, h);
           const n = it.str.trim().length;
           chars += n;
           if (fontIsBold(it.fontName)) boldChars += n;
         }
-        text = text.replace(/\s+/g, ' ').trim();
-        if (!text) continue;
-        const y = row[0].transform[5];
-        lines.push({ text, page: p, size, y, gapBefore: prevY === null ? 0 : prevY - y, bold: chars > 0 && boldChars / chars > 0.6 });
+        for (const c of cells) c.text = c.text.replace(/\s+/g, ' ').trim();
+        const kept = cells.filter((c) => c.text);
+        if (!kept.length) continue;
+        colLines.push({
+          text: kept.map((c) => c.text).join(kept.length > 1 ? '\t' : ''),
+          cells: kept.length > 1 ? kept : undefined,
+          x0: kept[0].x,
+          x1: kept[kept.length - 1].end,
+          page: p, size, y,
+          gapBefore: prevY === null ? 0 : prevY - y,
+          bold: chars > 0 && boldChars / chars > 0.6,
+        });
         prevY = y;
       }
+      lines.push(...rebuildTables(colLines));
     }
     pageLines.push(lines);
   }
@@ -118,4 +140,115 @@ function removeRunningHeaders(pages: Line[][]): Line[][] {
       return true;
     }),
   );
+}
+
+/**
+ * Measurement tables come out of the PDF as one line per baseline, which breaks
+ * apart cells that wrap onto two lines. Rebuild logical rows: a label in the first
+ * column starts a row, and wrapped fragments in other columns are attached to the
+ * nearest labelled line whose cell in that column is empty.
+ * Output rows are tab-separated: "Sleeve circ.\t36 cm / 14 in\t38 cm / 15 in…".
+ */
+export function rebuildTables(lines: Line[]): Line[] {
+  const out: Line[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const first = lines[i];
+    if ((first.cells?.length ?? 0) < 3) { out.push(first); i++; continue; }
+    const run = [first];
+    let j = i + 1;
+    while (j < lines.length) {
+      const n = lines[j];
+      // tables are uniform text; a bigger font or a wide gap means the table ended
+      if (n.gapBefore > first.size * 2.8 || n.gapBefore < 0 || n.size > first.size * 1.15) break;
+      if ((n.cells?.length ?? 0) >= 2 || alignsWith(n, run)) { run.push(n); j++; } else break;
+    }
+    out.push(...mergeRun(run));
+    i = j;
+  }
+  return out;
+}
+
+const cellsOf = (l: Line): Cell[] => l.cells ?? [{ x: l.x0 ?? 0, end: l.x1 ?? l.x0 ?? 0, text: l.text }];
+
+function alignsWith(l: Line, run: Line[]) {
+  // a single wrapped fragment sitting under one of the run's columns
+  if (l.x0 === undefined || l.text.length > 24) return false;
+  const mid = (l.x0 + (l.x1 ?? l.x0)) / 2;
+  const centers = run.flatMap((r) => (r.cells ?? []).slice(1).map((c) => (c.x + c.end) / 2));
+  if (centers.some((c) => Math.abs(c - mid) < l.size * 1.5)) return true;
+  // a row label on its own line, left of every value column (its values wrapped above/below)
+  const valueCells = run.flatMap((r) => (r.cells ?? []).filter((c) => /\d/.test(c.text)));
+  if (!valueCells.length) return false;
+  const firstCol = Math.min(...valueCells.map((c) => c.x));
+  return /[A-Za-z]{2}/.test(l.text) && (l.x1 ?? l.x0) < firstCol - l.size * 0.5 && l.text.length <= 30;
+}
+
+function mergeRun(run: Line[]): Line[] {
+  const size = [...run.map((l) => l.size)].sort((a, b) => a - b)[Math.floor(run.length / 2)];
+  const left = Math.min(...run.map((l) => (l.cells?.[0]?.x ?? l.x0 ?? 0)));
+  const isLabel = (c: Cell) => c.x < left + size * 1.5 && /[A-Za-z]{2}/.test(c.text);
+
+  // column centres from all non-label cells
+  const centers: number[] = [];
+  for (const l of run) for (const c of cellsOf(l)) if (!isLabel(c)) centers.push((c.x + c.end) / 2);
+  centers.sort((a, b) => a - b);
+  const cols: number[][] = [];
+  for (const c of centers) {
+    const last = cols[cols.length - 1];
+    if (last && c - last[last.length - 1] < size * 2.2) last.push(c);
+    else cols.push([c]);
+  }
+  const colX = cols.map((c) => c.reduce((a, b) => a + b, 0) / c.length);
+  const colOf = (c: Cell) => {
+    const mid = (c.x + c.end) / 2;
+    let best = 0;
+    colX.forEach((x, k) => { if (Math.abs(x - mid) < Math.abs(colX[best] - mid)) best = k; });
+    return best;
+  };
+
+  interface Row { label: string; y: number; parts: { y: number; text: string }[][]; page: number; size: number; gapBefore: number; bold: boolean; own: Set<number> }
+  const rows: Row[] = [];
+  const pending: { line: Line; cells: Cell[] }[] = [];
+  for (const l of run) {
+    const cells = cellsOf(l);
+    const label = cells.find(isLabel);
+    if (label) {
+      const row: Row = { label: label.text, y: l.y, parts: colX.map(() => []), page: l.page, size: l.size, gapBefore: l.gapBefore, bold: l.bold, own: new Set() };
+      for (const c of cells) if (c !== label) { const k = colOf(c); row.parts[k].push({ y: l.y, text: c.text }); row.own.add(k); }
+      rows.push(row);
+    } else pending.push({ line: l, cells });
+  }
+
+  // lines without a label: wrapped fragments, or a header row (e.g. the size names)
+  const standalone: Row[] = [];
+  for (const { line, cells } of pending) {
+    const ks = cells.map(colOf);
+    const near = rows
+      .filter((r) => Math.abs(r.y - line.y) < size * 1.6 && ks.every((k) => !r.own.has(k)))
+      .sort((a, b) => Math.abs(a.y - line.y) - Math.abs(b.y - line.y))[0];
+    const target = near ?? { label: '', y: line.y, parts: colX.map(() => []), page: line.page, size: line.size, gapBefore: line.gapBefore, bold: line.bold, own: new Set<number>() };
+    cells.forEach((c, n) => target.parts[ks[n]].push({ y: line.y, text: c.text }));
+    if (!near) standalone.push(target);
+  }
+
+  return [...rows, ...standalone]
+    .sort((a, b) => b.y - a.y)
+    .map((r, n, arr) => ({
+      text: [r.label, ...r.parts.map((p) => joinWrapped(p.sort((a, b) => b.y - a.y).map((x) => x.text)))].join('\t'),
+      page: r.page,
+      size: r.size,
+      y: r.y,
+      gapBefore: n === 0 ? r.gapBefore : arr[n - 1].y - r.y,
+      bold: r.bold,
+    }));
+}
+
+/** Join the lines of a wrapped cell: "88 cm" + "34¾ in" → "88 cm / 34¾ in", other text with a space. */
+function joinWrapped(parts: string[]) {
+  return parts.reduce((acc, p) => {
+    if (!acc) return p;
+    const units = /(cm|mm|in|"|”|g|m|yds?|oz)\.?$/i.test(acc) && /^[\d½¼¾(]/.test(p);
+    return acc + (units ? ' / ' : ' ') + p;
+  }, '');
 }

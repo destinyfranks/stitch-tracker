@@ -7,7 +7,7 @@ export const defaultProgress = (p: Pattern): Progress => ({
   done: {},
   counters: {},
   repeats: {},
-  activeSection: p.sections[0]?.id,
+  activeSection: '__info', // open on the Introduction
   notes: '',
 });
 

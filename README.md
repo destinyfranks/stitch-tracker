@@ -8,6 +8,13 @@ Runs as a **web app** (any modern browser, works offline after first load) and a
 
 ## What it does
 
+- **Understands the common ways designers write sizes:** `80 (88, 96)`, `80 [88, 96]`,
+  `80 (88) 96 (104) 112` (alternating), `80-88-96-104` (dash), and measurement
+  **tables** with one column per size, including cells that wrap onto two lines.
+- **Introduction section** (opens first): the designer's intro text, a *What you'll need*
+  checklist (yarn, needles, notions, resolved for your size), gauge, and a sizes &
+  measurements table with your column highlighted. Intro text never appears in the
+  knitting checklist.
 - **Reads the PDF** in your browser (nothing is uploaded anywhere) and finds:
   - title and designer
   - the size list (`Sizes: XS (S, M, L)`, `To fit: 18 [20, 22] in`, …), or infers the
@@ -21,7 +28,6 @@ Runs as a **web app** (any modern browser, works offline after first load) and a
 - **Progress tracking**: check off steps, “You are here” marker, per-section and overall
   progress bars, a row counter per section, and repeat tallies (`Rep rows 1–2 27 more times`
   → 0 / 27) that auto-complete the step when you hit the target.
-- **Materials & info** page with a size table that highlights your column.
 - **Abbreviation tooltips** (k2tog, ssk, M1L, …), merged with the pattern's own glossary.
 - **Original PDF side-by-side**: click `p.3` on any step to jump to that page (charts, photos).
 - **Edit mode** to fix anything the parser got wrong: rename sizes, edit/move/delete/add
@@ -73,3 +79,5 @@ npm run parse -- path/to/pattern.pdf
 - Scanned (image-only) PDFs have no text to read. Use a PDF with selectable text.
 - Charts are not converted into rows. Use the PDF panel next to the steps.
 - Unusual layouts may need a few fixes in **Edit** mode.
+- After updating the app, use **••• › Re-read PDF** on older projects to get the
+  improved reading (keeps your size and notes; resets checkmarks).

@@ -4,7 +4,7 @@ import { SizeText } from './SizeText';
 import { Counter } from './Counter';
 import { PdfPane } from './PdfPane';
 import { buildGlossary } from '../lib/glossary';
-import { appliesToSize, segment } from '../lib/sizes';
+import { appliesToSize, parseSizeList, segment } from '../lib/sizes';
 import { nextStep, overallStats, repeatTarget, resolved, sectionStats } from '../lib/progress';
 import { uid } from '../lib/parse';
 
@@ -13,12 +13,13 @@ interface Props {
   pdf: Uint8Array | undefined;
   onChange: (p: Project) => void;
   onBack: () => void;
+  onReparse: () => void;
 }
 
 const INFO = '__info';
 const NOTES = '__notes';
 
-export function ProjectView({ project, pdf, onChange, onBack }: Props) {
+export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props) {
   const { pattern, progress } = project;
   const [editing, setEditing] = useState(false);
   const [showPdf, setShowPdf] = useState(false);
@@ -96,6 +97,7 @@ export function ProjectView({ project, pdf, onChange, onBack }: Props) {
             <summary className="btn ghost sm" aria-label="More actions">•••</summary>
             <div className="menu-pop">
               <button onClick={exportBackup}>Export backup (.json)</button>
+              {pdf && <button onClick={() => { if (confirm('Re-read the PDF with the latest version of the reader? Your size and notes are kept, but checkmarks, counters and edits are reset.')) onReparse(); }}>Re-read PDF</button>}
               <button onClick={() => { if (confirm('Clear all checkmarks, counters and tallies for this project?')) setProgress({ done: {}, counters: {}, repeats: {} }); }}>Reset progress</button>
             </div>
           </details>
@@ -115,7 +117,7 @@ export function ProjectView({ project, pdf, onChange, onBack }: Props) {
       <div className="project-body">
         <nav className="sidebar" aria-label="Sections">
           <button className={'nav-item' + (active === INFO ? ' active' : '')} onClick={() => setProgress({ activeSection: INFO })}>
-            <span>Materials & info</span>
+            <span>Introduction</span>
           </button>
           <div className="nav-label muted small">Sections</div>
           {pattern.sections.map((s) => {
@@ -139,7 +141,12 @@ export function ProjectView({ project, pdf, onChange, onBack }: Props) {
 
         <main className="steps-col">
           {active === INFO && (
-            <InfoView project={project} glossary={glossary} />
+            <IntroView
+              project={project}
+              glossary={glossary}
+              onToggleNeed={(key) => toggle(key)}
+              onStart={() => pattern.sections[0] && setProgress({ activeSection: pattern.sections[0].id })}
+            />
           )}
           {active === NOTES && (
             <div className="notes">
@@ -335,48 +342,140 @@ function EditStep({ step, onChange, onDelete, onAddBelow, onMove }: {
   );
 }
 
-function InfoView({ project, glossary }: { project: Project; glossary: Record<string, string> }) {
+const ABOUT_RE = /about|intro|overview|description|design|story|construction|information|before you begin|^notes?$|pattern notes|designer/i;
+const NEED_RE = /yarn|needle|hook|notion|material|suppl|accessor|tool|equipment|yardage|you will need|you'll need|fiber/i;
+const GAUGE_RE = /gauge|tension/i;
+const SIZE_RE = /^siz|measure|to fit|fit$|ease|bust|chest|length|circ|schematic/i;
+
+/** Split "yarn; needles; markers" into separate items (not inside parentheses). */
+function splitItems(line: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let buf = '';
+  for (const ch of line) {
+    if (ch === '(' || ch === '[') depth++;
+    if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
+    if (ch === ';' && depth === 0) { if (buf.trim()) out.push(buf.trim()); buf = ''; } else buf += ch;
+  }
+  if (buf.trim()) out.push(buf.trim().replace(/\.$/, ''));
+  return out;
+}
+
+function IntroView({ project, glossary, onToggleNeed, onStart }: {
+  project: Project; glossary: Record<string, string>; onToggleNeed: (key: string) => void; onStart: () => void;
+}) {
   const { pattern, progress } = project;
-  const measurementRows = pattern.info.flatMap((b) => b.lines.map((l) => ({ b, l }))).filter(({ l }) => segment(l, pattern.sizes.length).some((s) => s.kind === 'size'));
+  const st = (t: string) => <SizeText text={t} sizes={pattern.sizes} sizeIndex={progress.sizeIndex} focus={progress.focusSize} glossary={glossary} />;
+  const hasSize = (l: string) => segment(l, pattern.sizes.length).some((s) => s.kind === 'size');
+
+  const about = pattern.info.filter((b) => ABOUT_RE.test(b.title) && !NEED_RE.test(b.title));
+  const need = pattern.info.filter((b) => NEED_RE.test(b.title));
+  const gauge = pattern.info.filter((b) => GAUGE_RE.test(b.title));
+  const sizing = pattern.info.filter((b) => SIZE_RE.test(b.title) && !need.includes(b) && !gauge.includes(b));
+  const other = pattern.info.filter((b) => !about.includes(b) && !need.includes(b) && !gauge.includes(b) && !sizing.includes(b));
+
+  // every line with per-size values (outside the materials list) goes in the size table
+  const tableRows = [...sizing, ...other].flatMap((b) => b.lines.filter(hasSize).map((l) => ({ b, l })));
+  const sizeName = pattern.sizes[progress.sizeIndex];
+  const firstSection = pattern.sections[0];
+
   return (
     <div className="info">
-      <h2>Materials & info</h2>
-      {pattern.sizes.length > 1 && measurementRows.length > 0 && (
-        <div className="table-wrap">
-          <table className="size-table">
-            <thead>
-              <tr>
-                <th></th>
-                {pattern.sizes.map((s, i) => <th key={i} className={i === progress.sizeIndex ? 'on' : ''}>{s}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {measurementRows.slice(0, 12).map(({ b, l }, r) => {
-                const first = segment(l, pattern.sizes.length).find((s) => s.kind === 'size')!;
-                const prefix = l.slice(0, l.indexOf(first.text)).replace(/[\s:,;–—-]+$/, '').trim();
-                const label = prefix || b.title;
-                return (
-                  <tr key={r}>
-                    <th scope="row">{label}</th>
-                    {first.values!.map((v, i) => <td key={i} className={i === progress.sizeIndex ? 'on' : ''}>{v}</td>)}
+      <div className="intro-head">
+        <h2>Introduction</h2>
+        {firstSection && <button className="btn primary sm" onClick={onStart}>Start knitting: {firstSection.title} ›</button>}
+      </div>
+
+      {about.length > 0 && (
+        <section className="intro-about">
+          {about.map((b, i) => (
+            <div key={i}>
+              {!/^about$/i.test(b.title) && <h3>{b.title}</h3>}
+              {b.lines.flatMap((l) => l.split(/\n\n+/)).map((l, j) => <p key={j}>{st(l)}</p>)}
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className="info-block">
+        <h3>What you’ll need{pattern.sizes.length > 1 ? <span className="muted small"> · size {sizeName}</span> : null}</h3>
+        {need.length === 0 ? (
+          <p className="muted">No materials list was found in this PDF. Check the PDF or add them to “My notes”.</p>
+        ) : (
+          <ul className="needs">
+            {need.flatMap((b) => b.lines.flatMap(splitItems).map((item, i) => {
+              const key = `need:${b.title}:${i}:${item.slice(0, 24)}`;
+              const have = !!progress.done[key];
+              return (
+                <li key={key} className={have ? 'have' : ''}>
+                  <label>
+                    <input type="checkbox" checked={have} onChange={() => onToggleNeed(key)} />
+                    <span><span className="need-kind">{b.title}</span> {st(item)}</span>
+                  </label>
+                </li>
+              );
+            }))}
+          </ul>
+        )}
+      </section>
+
+      {gauge.map((b, i) => (
+        <section key={i} className="info-block">
+          <h3>{b.title}</h3>
+          {b.lines.map((l, j) => <p key={j}>{st(l)}</p>)}
+        </section>
+      ))}
+
+      {(pattern.sizes.length > 1 || sizing.length > 0) && (
+        <section className="info-block">
+          <h3>Sizes & measurements</h3>
+          {pattern.sizes.length > 1 && tableRows.length > 0 && (
+            <div className="table-wrap">
+              <table className="size-table">
+                <thead>
+                  <tr>
+                    <th></th>
+                    {pattern.sizes.map((s, i) => <th key={i} className={i === progress.sizeIndex ? 'on' : ''}>{s}</th>)}
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {tableRows.map(({ b, l }, r) => {
+                    const segs = segment(l, pattern.sizes.length);
+                    const first = segs.find((s) => s.kind === 'size')!;
+                    const prefix = segs.slice(0, segs.indexOf(first)).map((s) => s.text).join('').replace(/[\s:,;–—-]+$/, '').trim();
+                    const after = segs.slice(segs.indexOf(first) + 1).filter((s) => s.kind === 'text').map((s) => s.text).join('').trim();
+                    const unit = /^(cm|mm|in|"|”|g|m|yds?|sts?)\b/i.test(after) ? ' ' + after.split(/\s|\//)[0] : '';
+                    return (
+                      <tr key={r}>
+                        <th scope="row">{prefix || b.title}</th>
+                        {first.values!.map((v, i) => <td key={i} className={i === progress.sizeIndex ? 'on' : ''}>{v}{unit}</td>)}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {sizing.flatMap((b) => b.lines
+            .filter((l) => !hasSize(l) && parseSizeList(l)?.length !== pattern.sizes.length) // the size list itself is the table header
+            .map((l, j) => <p key={b.title + j}>{st(l)}</p>))}
+        </section>
+      )}
+
+      {other.length > 0 && (
+        <div className="info-grid">
+          {other.map((b, i) => {
+            const lines = b.lines.filter((l) => !hasSize(l));
+            if (!lines.length) return null;
+            return (
+              <section key={i} className="info-block">
+                <h3>{b.title}</h3>
+                {lines.map((l, j) => <p key={j}>{st(l)}</p>)}
+              </section>
+            );
+          })}
         </div>
       )}
-      {pattern.info.length === 0 && <p className="muted">No materials or gauge information was found. You can add notes in “My notes”.</p>}
-      <div className="info-grid">
-        {pattern.info.map((b, i) => (
-          <section key={i} className="info-block">
-            <h3>{b.title}</h3>
-            {b.lines.map((l, j) => (
-              <p key={j}><SizeText text={l} sizes={pattern.sizes} sizeIndex={progress.sizeIndex} focus={progress.focusSize} glossary={glossary} /></p>
-            ))}
-          </section>
-        ))}
-      </div>
     </div>
   );
 }

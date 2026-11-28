@@ -12,10 +12,14 @@ const ROW_LABEL_WITH_NUM_RE = /^(?:row|rnd|round|r)s?\b\.?\s*\d/i;
 const REPEAT_RE = /\b(?:rep(?:eat)?)\b[^.]*?\b(?:\d+(?:\s*[\(\[][^\)\]]*[\)\]])?|once|twice)\s+(?:more\s+)?times?\b|\brep(?:eat)?\s+(?:the\s+)?(?:last\s+)?(?:\d+\s+)?(?:rows?|rnds?|rounds?)\s+\d/i;
 
 const INFO_HEADING_RE =
-  /^(materials?|supplies|you will need|yarns?|needles?|hooks?|notions|gauge|tension|sizes?|sizing|size guide|finished (?:measurements|size|dimensions)|measurements|abbreviations?|glossary|stitch(?:es)? (?:guide|glossary|patterns?)|special stitches|techniques|skill level|difficulty|(?:pattern |designer'?s? )?notes?|about(?: this pattern)?|description|copyright|yardage|equipment)\b/i;
+  /^(materials?|supplies|other supplies|you will need|what you(?:'|’)?ll need|yarns?|yarn suggestions?|needles?|recommended needles?|needle sizes?|hooks?|notions|accessories|tools|gauge|tension|sizes?|sizing|size (?:guide|chart)|sizing chart|fit|ease|finished (?:measurements|size|dimensions)|measurements|schematic|abbreviations?|glossary|stitch(?:es)? (?:guide|glossary|patterns?)|special stitches|techniques|skill level|level|difficulty|(?:pattern |designer'?s? |design |construction )?notes?|construction|about(?: this pattern)?|description|introduction|intro|overview|the story|story|design|pattern information|information|before you begin|copyright|yardage|equipment)\b/i;
+
+/** Signs that a block of text is knitting instructions rather than introduction prose. */
+const KNIT_SIGNAL_RE =
+  /\b(cast on|bind off|pick up and knit|k2tog|ssk|ssp|p2tog|kfb|m1[lrp]?|place (?:a )?marker|pm|join (?:in|to work in) the (?:rnd|round)|rep(?:eat)? (?:rows?|rnds?|rounds?|from|the last)|work (?:even|in|as|rows?|rnds?|\d)|knit (?:\d|every|all|across|to (?:end|the|last|marker)|until|one|1)|purl (?:\d|every|all|across|to (?:end|the|last|marker)|until)|(?:^|\s)[kp]\d+(?:[,;.\s]|$))/i;
 
 const INFO_KV_RE =
-  /^(sizes?|finished (?:measurements|size|bust|chest|circumference|length|dimensions)|to fit(?: bust| chest| head| size)?|yarns?|needles?|hooks?|notions|gauge|tension|materials|other materials|yardage|skill level|difficulty|recommended ease|ease)\s*(?:\([^)]*\))?\s*[:\-–]\s*(.+)$/i;
+  /^(sizes?|finished (?:measurements|size|bust|chest|circumference|length|dimensions)|to fit(?: bust| chest| head| size)?|yarns?|yarn weight|fiber|needles?|recommended needles?|needle sizes?|hooks?|notions|accessories|tools|gauge|tension|materials|other materials|other supplies|supplies|yardage|skill level|difficulty|recommended ease|ease)\s*(?:\([^)]*\))?\s*[:\-–]\s*(.+)$/i;
 
 const SECTION_KEYWORD_RE =
   /^(back|front|left front|right front|sleeves?|body|yoke|finishing|cuffs?|legs?|heel(?: flap| turn)?|gusset|foot|toe|brim|crown|collar|neck(?:band| edging)?|edging|border|hood|pockets?|button ?bands?|assembly|blocking|ribbing|instructions|pattern|directions|construction|skirt|bodice|shoulders?|front bands?|i-cord|straps?|hem|mitts?|thumbs?|hand|panel|left|right|cast on|bind off|shape|shaping|divide|join|sole|instep|ears?|tail|pom ?pom|tassels?|fringe)\b/i;
@@ -39,11 +43,14 @@ type Level = 0 | 1 | 2; // 0 = not a heading
 
 function headingLevel(l: Line, body: number): Level {
   const t = l.text.replace(/:$/, '').trim();
+  if (l.text.includes('\t')) return 0; // table row
   if (t.length > 48 || t.split(/\s+/).length > 7) return 0;
   if (/[.,;]$/.test(l.text) || /^\d/.test(t) || ROW_LABEL_WITH_NUM_RE.test(t)) return 0;
   if (/:\s*\S/.test(l.text)) return 0; // "Yarn: Something" – a key/value line, not a heading
   if (!/[A-Za-z]{2}/.test(t)) return 0;
-  if (/,/.test(t) || groupCounts(t).length) return 0; // lists like "XS (S, M, L)" aren't headings
+  if (/,/.test(t) || groupCounts(t).length) return 0;
+  const asSizes = parseSizeList(t); // "XS (S) M (L) XL" is a size list, not a heading
+  if (asSizes && asSizes.length >= 3 && asSizes.every((x) => x.length <= 4 && !/\s/.test(x))) return 0;
   const big = l.size >= body * 1.25;
   const caps = isAllCaps(t);
   if (big || (caps && l.size >= body * 1.05)) return 1;
@@ -85,6 +92,8 @@ function toBlocks(lines: Line[], body: number, startIndex: number): Block[] {
       l.gapBefore > l.size * 1.6 ||
       (prev && prev.page !== l.page && /[.:]$/.test(prev.text)) ||
       ROW_LABEL_RE.test(l.text) ||
+      l.text.includes('\t') ||
+      (prev && prev.text.includes('\t')) ||
       INFO_KV_RE.test(l.text) ||
       /^[•●▪◦‣–]\s/.test(l.text) ||
       prevShort;
@@ -140,6 +149,14 @@ function detectSizes(lines: Line[], info: InfoBlock[]): string[] {
     if (m) candidates.push(m[1]);
   }
   for (const b of info) if (/^siz/i.test(b.title)) candidates.push(...b.lines);
+  // table header row: "Size\tXS\tS\tM…" or just "\tXS\tS\tM…"
+  for (const t of all) {
+    if (!t.includes('\t')) continue;
+    const cells = t.split('\t').map((c) => c.trim());
+    if (cells[0] && !/^(sizes?|to fit)?:?$/i.test(cells[0])) continue;
+    const rest = cells.slice(1).filter(Boolean);
+    if (rest.length >= 2 && rest.every((c) => c.length <= 10)) candidates.push(rest.join('\t'));
+  }
   for (const t of all) {
     const m = t.match(/^to fit(?:\s+(?:bust|chest|head|waist|hip|size|age))?\s*(?:circumference)?\s*[:\-–]?\s*(.+)$/i);
     if (m) candidates.push(m[1]);
@@ -213,5 +230,37 @@ export function parsePattern(lines: Line[], fileName: string, pageCount: number)
   const cleaned = sections.filter((s) => s.steps.some((st) => st.kind !== 'heading'));
   const sizes = detectSizes(lines, info);
 
-  return { title, designer, sizes, info, sections: cleaned, pageCount, fileName };
+
+  // Everything before the first section that actually has knitting instructions is
+  // introduction (story, construction notes, materials…), not part of the checklist.
+  const instructional = (sec: Section) =>
+    sec.steps.some((st) => st.kind === 'row' || st.kind === 'repeat' || KNIT_SIGNAL_RE.test(st.text));
+  const firstWork = cleaned.findIndex(instructional);
+  const toInfo = (sec: Section) => {
+    for (const st of sec.steps) addInfo(sec.title, st.kind === 'heading' ? st.text.replace(/:?$/, ':') : (st.label ? `${st.label}: ` : '') + st.text);
+  };
+  let work = cleaned;
+  if (firstWork > 0) {
+    cleaned.slice(0, firstWork).forEach(toInfo);
+    work = cleaned.slice(firstWork);
+  }
+  // Info-titled sections later on (e.g. "Notes" with no instructions) also belong in the intro.
+  work = work.filter((sec) => (INFO_HEADING_RE.test(sec.title) && !instructional(sec) ? (toInfo(sec), false) : true));
+  // Leading prose in the first section ("This sweater is worked top-down…")
+  if (work[0]) {
+    const steps = work[0].steps;
+    let n = 0;
+    while (n < steps.length && steps[n].kind === 'instruction' && !KNIT_SIGNAL_RE.test(steps[n].text) && steps[n].text.length > 90) n++;
+    if (n && n < steps.length) addInfo('About', steps.splice(0, n).map((st) => st.text).join('\n\n'));
+  }
+
+  // The size header row of a measurement table is shown as the table header, not a line of info.
+  for (const b of info) {
+    b.lines = b.lines.filter((l) => {
+      const cells = l.split('\t').map((c) => c.trim()).filter(Boolean);
+      return !(l.includes('\t') && cells.slice(-sizes.length).join('|') === sizes.join('|'));
+    });
+  }
+
+  return { title, designer, sizes, info: info.filter((b) => b.lines.length), sections: work, pageCount, fileName };
 }
