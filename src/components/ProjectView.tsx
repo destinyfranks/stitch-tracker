@@ -102,7 +102,7 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
           </div>
         </div>
         <p className="lede">{pattern.sizes.length > 1 ? 'Select a size to tailor instructions to you.' : 'One size — follow along step by step.'}</p>
-        {editing && <SizeEditor sizes={pattern.sizes} onRename={(sizes) => editPattern((p) => { p.sizes = sizes; })} />}
+        {editing && pattern.sizes.length > 1 && <SizeTags sizes={pattern.sizes} selected={progress.sizeIndex} onSelect={(i) => setProgress({ sizeIndex: i })} />}
       </div>
 
       <div className="project-body">
@@ -261,14 +261,19 @@ function ProgressRing({ pct }: { pct: number }) {
   );
 }
 
-function SizeEditor({ sizes, onRename }: { sizes: string[]; onRename: (s: string[]) => void }) {
-  const [draft, setDraft] = useState(sizes.join(', '));
-  useEffect(() => setDraft(sizes.join(', ')), [sizes]);
+/** The pattern's sizes as tags; the one you're making is highlighted. Click a tag to choose it. */
+function SizeTags({ sizes, selected, onSelect }: { sizes: string[]; selected: number; onSelect: (i: number) => void }) {
   return (
-    <label className="size-editor small">
-      Sizes (comma separated, smallest first — the count must match the numbers in parentheses)
-      <input value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { const s = draft.split(',').map((x) => x.trim()).filter(Boolean); if (s.length) onRename(s); }} />
-    </label>
+    <div className="size-tags">
+      <span className="small muted">Sizes</span>
+      <div className="tags" role="radiogroup" aria-label="Size">
+        {sizes.map((s, i) => (
+          <button key={i} role="radio" aria-checked={i === selected} className={'tag' + (i === selected ? ' on' : '')} onClick={() => onSelect(i)}>
+            {s}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
