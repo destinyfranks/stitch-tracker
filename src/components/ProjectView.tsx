@@ -302,7 +302,7 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
 
           <section id={`blk-${INFO}`} className="block" aria-labelledby="h-intro">
             <div className="block-head"><h2 id="h-intro">Introduction</h2></div>
-            <div className="panel"><IntroPage view={view} onStart={() => firstOpen && jump(firstOpen.id)} /></div>
+            <div className="panel"><IntroPage view={view} /></div>
           </section>
           <section id={`blk-${SIZING}`} className="block" aria-labelledby="h-sizing">
             <div className="block-head"><h2 id="h-sizing">Sizing</h2></div>
@@ -467,15 +467,14 @@ function classify(info: InfoBlock[]) {
   return { about, need, gauge, sizing, other };
 }
 
-function IntroPage({ view, onStart }: { view: ViewCtx; onStart: () => void }) {
+function IntroPage({ view }: { view: ViewCtx }) {
   const { pattern } = view.project;
   const { about, other } = classify(pattern.info);
   const hasSize = (l: string) => segment(l, pattern.sizes.length).some((s) => s.kind === 'size');
   const prose = (b: InfoBlock) => b.lines.filter((l) => !(l.includes('\t') && hasSize(l)));
-  const firstSection = pattern.sections[0];
   return (
     <div className="page">
-      {about.length === 0 && other.length === 0 && <p className="muted">This PDF has no introduction text. See Sizing and Required Materials, or start knitting.</p>}
+      {about.length === 0 && other.length === 0 && <p className="muted">This PDF has no introduction text. Scroll on for sizing, materials and the instructions.</p>}
       {about.map((b, i) => (
         <section key={i} className="prose">
           {!/^about$/i.test(b.title) && <h3>{b.title}</h3>}
@@ -495,7 +494,6 @@ function IntroPage({ view, onStart }: { view: ViewCtx; onStart: () => void }) {
           </section>
         );
       })}
-      {firstSection && <button className="btn primary" onClick={onStart}>Start knitting</button>}
     </div>
   );
 }
