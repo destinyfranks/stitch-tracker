@@ -23,7 +23,7 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  // Light / dark: remembered on this device, otherwise follows the system setting
+  // Light / dark: light by default, the choice is remembered on this device
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#2a2622' : '#e7e3d9');
@@ -179,5 +179,5 @@ function initialTheme(): 'light' | 'dark' {
     const saved = localStorage.getItem('theme');
     if (saved === 'light' || saved === 'dark') return saved;
   } catch { /* storage unavailable */ }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'light'; // light by default; dark only when chosen
 }

@@ -18,24 +18,6 @@
   --font: 'DM Sans Variable', 'DM Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --bg: #1c1a17;
-    --band: #2a2622;
-    --panel: #2a2622;
-    --card: #332e29;
-    --ink: #f1ede4;
-    --ink-2: #ddd6ca;
-    --muted: #a89f92;
-    --line: #443d36;
-    --mark: #5a4c33;
-    --mark-ink: #fff3d9;
-    --done: #9cc39f;
-    --done-soft: #2d3a2e;
-    --danger: #e58b7d;
-    color-scheme: dark;
-  }
-}
 :root[data-theme='dark'] {
   --bg: #1c1a17; --band: #2a2622; --panel: #2a2622; --card: #332e29; --ink: #f1ede4; --ink-2: #ddd6ca;
   --muted: #a89f92; --line: #443d36; --mark: #5a4c33; --mark-ink: #fff3d9; --done: #9cc39f; --done-soft: #2d3a2e;
