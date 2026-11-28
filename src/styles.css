@@ -123,7 +123,7 @@ abbr[title] { text-decoration: underline dotted var(--muted); text-underline-off
 .project-body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: start; }
 .project-body > * { min-width: 0; }
 
-.sidebar { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 2px; }
+.sidebar { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .nav-item { font: inherit; font-size: 1.3rem; font-weight: 600; text-align: left; color: var(--muted); background: none; border: 0; padding: 10px 0; cursor: pointer; }
 .nav-item:hover, .nav-item.active { color: var(--ink); }
 .nav-sections { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 2px; }
@@ -149,7 +149,13 @@ abbr[title] { text-decoration: underline dotted var(--muted); text-underline-off
 .size-select select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font-weight: 500; font-size: 1.05rem; padding: 14px 56px 14px 24px; cursor: pointer; width: auto; border-radius: var(--radius-sm); }
 .size-select svg { position: absolute; right: 24px; pointer-events: none; color: var(--ink-2); }
 
-.panel { background: var(--panel); border-radius: var(--radius); padding: 36px 40px; min-height: 420px; }
+.panel { background: var(--panel); border-radius: var(--radius); padding: 36px 40px; }
+
+/* One continuous page: each part is a block the nav can jump to */
+.main > .controls { position: sticky; top: 0; z-index: 12; background: var(--bg); padding: 16px 0 14px; justify-content: flex-end; }
+.block { margin-bottom: 56px; scroll-margin-top: 92px; }
+.block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.block-head h2 { font-size: 2rem; }
 .page { display: grid; gap: 28px; justify-items: start; }
 .page > * { max-width: 100%; }
 .prose { display: grid; gap: 10px; max-width: 68ch; }
@@ -268,13 +274,18 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
   .title-row h1 { font-size: 1.9rem; }
   .project-top { margin-bottom: 40px; }
   .project-body { grid-template-columns: 1fr; gap: 16px; }
-  .sidebar { display: flex; position: static; flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+  .sidebar { display: flex; position: sticky; top: 0; z-index: 20; background: var(--bg); box-shadow: 0 1px 0 var(--line); max-height: none; overflow-y: hidden; padding-top: 10px; padding-bottom: 10px; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 6px; padding-bottom: 4px; margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
   .nav-item { font-size: 1rem; white-space: nowrap; padding: 8px 12px; border-radius: var(--radius-sm); flex: none; }
   .nav-item.active { background: var(--band); }
   .nav-sections { display: flex; margin: 0; gap: 6px; }
   .nav-sub { font-size: 1rem; white-space: nowrap; gap: 8px; padding: 8px 12px; }
   .ring { width: 20px; height: 20px; }
   .main-head { margin-bottom: 16px; }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .nav-group { display: none; } /* the section tabs themselves are enough on a phone */
+  .main > .controls { position: static; padding: 4px 0 18px; }
+  .block { margin-bottom: 40px; scroll-margin-top: 76px; }
+  .block-head h2 { font-size: 1.6rem; }
   .main-head h2 { font-size: 1.7rem; }
   /* units switch and size picker share the row equally */
   .controls { width: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }

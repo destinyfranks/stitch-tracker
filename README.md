@@ -25,8 +25,9 @@ Runs as a **web app** (any modern browser, works offline after first load) and a
   highlighted number to see all sizes.
 - **Centimeters / Inches**: where the pattern gives both (`92 / 37`, `700g (24.7 oz)`,
   `8mm / US 11`, or a line per system), show only the system you knit in.
-- **Pages**: Introduction, Sizing (measurement table, your size highlighted), Required
-  Materials (checklist + gauge), and Instructions with a progress ring per section.
+- **One scrolling page**: Introduction, Sizing (measurement table, your size highlighted),
+  Required Materials (checklist + gauge), every instruction section and your notes. The
+  side menu (a pinned tab strip on phones) jumps to each part and highlights where you are.
 - **Hides steps that aren't for your size**, like "For sizes XL and 2XL only", or steps where
   your size reads `–` / `0`.
 - **Progress tracking**: check off steps, “You are here” marker, per-section and overall

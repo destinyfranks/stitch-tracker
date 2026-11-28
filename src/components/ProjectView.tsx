@@ -33,10 +33,6 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
   const order = useMemo(() => pairOrder(allText), [allText]);
   const units: Units | undefined = showUnits ? progress.units ?? 'metric' : undefined;
 
-  const active = progress.activeSection ?? INFO;
-  const section = pattern.sections.find((s) => s.id === active);
-  const current = section ? nextStep(section, pattern, progress) : undefined;
-
   const update = useCallback(
     (fn: (p: Project) => Project) => onChange(fn(structuredClone(project))),
     [project, onChange],
@@ -45,30 +41,100 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
   const toggle = (id: string, value?: boolean) =>
     update((p) => { p.progress.done[id] = value ?? !p.progress.done[id]; return p; });
   const editPattern = (fn: (pat: Project['pattern']) => void) => update((p) => { fn(p.pattern); return p; });
-  const go = (id: string) => { setProgress({ activeSection: id }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
-  // Keyboard: space/enter = finish the current step
-  const stateRef = useRef({ current, section, progress });
-  stateRef.current = { current, section, progress };
+  // The whole pattern is one scrolling page; the nav jumps to a part and follows along.
+  const blockIds = useMemo(() => [INFO, SIZING, MATERIALS, ...pattern.sections.map((s) => s.id), NOTES], [pattern.sections]);
+  const [active, setActive] = useState<string>(INFO);
+  const jumpingTo = useRef<string | null>(null);
+  const jumpTimer = useRef<number>();
+  const releaseJump = (delay: number) => {
+    window.clearTimeout(jumpTimer.current);
+    jumpTimer.current = window.setTimeout(() => { jumpingTo.current = null; }, delay);
+  };
+  const jump = (id: string, smooth = true) => {
+    const el = document.getElementById(`blk-${id}`);
+    if (!el) return;
+    jumpingTo.current = id;
+    setActive(id);
+    // long jumps go straight there; short ones glide
+    const far = Math.abs(el.getBoundingClientRect().top) > window.innerHeight * 3;
+    el.scrollIntoView({ behavior: smooth && !far ? 'smooth' : 'auto', block: 'start' });
+    releaseJump(250); // extended while the scroll is still moving (see onScroll)
+  };
+
+  // scroll spy: the part whose top has passed the upper third of the screen is "active"
+  useEffect(() => {
+    const onScroll = () => {
+      // while a jump is scrolling, keep its target highlighted until the movement stops
+      if (jumpingTo.current) { releaseJump(150); return; }
+      const line = window.innerHeight * 0.3;
+      let cur = blockIds[0];
+      for (const id of blockIds) {
+        const el = document.getElementById(`blk-${id}`);
+        if (el && el.getBoundingClientRect().top <= line) cur = id;
+      }
+      // at the very bottom, the last part is active even if it's short
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = blockIds[blockIds.length - 1];
+      setActive(cur);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [blockIds]);
+
+  // remember where you were, and return there when the pattern is reopened
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    const saved = progress.activeSection;
+    if (saved && saved !== INFO && blockIds.includes(saved)) requestAnimationFrame(() => jump(saved, false));
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!restored.current || active === progress.activeSection) return;
+    const t = window.setTimeout(() => setProgress({ activeSection: active }), 800);
+    return () => window.clearTimeout(t);
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // on phones the nav is a pinned strip of tabs: keep the active one visible in it
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    const tab = nav?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!nav || !tab || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollTo({ left: tab.offsetLeft - 16, behavior: 'smooth' });
+  }, [active]);
+
+  // The step to do next: the first open step in the first unfinished section
+  const firstOpen = pattern.sections.find((s) => sectionStats(s, pattern, progress).pct < 1) ?? pattern.sections[0];
+  const current = firstOpen ? nextStep(firstOpen, pattern, progress) : undefined;
+
+  // Keyboard: space/enter = finish the next step
+  const stateRef = useRef({ current });
+  stateRef.current = { current };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (editing || (e.target as HTMLElement).closest('input, textarea, select, button')) return;
-      const { current, section, progress } = stateRef.current;
-      if (!section) return;
+      if (editing || (e.target as HTMLElement).closest('input, textarea, select, button, summary')) return;
+      const { current } = stateRef.current;
       if ((e.key === ' ' || e.key === 'Enter') && current) { e.preventDefault(); toggle(current.id, true); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // keep the current step in view when it changes
+  // after checking a step off, keep the next one in view
+  const prevCurrent = useRef(current?.id);
   useEffect(() => {
-    if (current) document.getElementById(`step-${current.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (prevCurrent.current && current && prevCurrent.current !== current.id) {
+      document.getElementById(`step-${current.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    prevCurrent.current = current?.id;
+  }, [current?.id]);
 
   const openPage = (n: number) => { setPdfPage(Math.min(Math.max(1, n), pattern.pageCount)); setShowPdf(true); };
   const closePdf = useCallback(() => setShowPdf(false), []);
-  const viewPdf = () => openPage(current?.page ?? section?.steps[0]?.page ?? 1);
+  const activeSection = pattern.sections.find((s) => s.id === active);
+  const viewPdf = () => openPage(activeSection?.steps[0]?.page ?? current?.page ?? 1);
   const menuRef = useRef<HTMLDetailsElement>(null);
   // close the ••• menu when tapping anywhere else
   useEffect(() => {
@@ -77,10 +143,81 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
     return () => document.removeEventListener('pointerdown', onDown);
   }, []);
 
-
   const view: ViewCtx = { project, glossary, units, order };
-  const pageTitle = section ? section.title : PAGES[active] ?? 'Introduction';
-  const firstOpen = pattern.sections.find((s) => sectionStats(s, pattern, progress).pct < 1) ?? pattern.sections[0];
+  const inInstructions = !!activeSection;
+
+  const renderSection = (section: Section) => (
+    <section key={section.id} id={`blk-${section.id}`} className="block" aria-labelledby={`h-${section.id}`}>
+      <div className="block-head">
+        {editing ? (
+          <input className="section-input" value={section.title} aria-label="Section title" onChange={(e) => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.title = e.target.value; })} />
+        ) : (
+          <h2 id={`h-${section.id}`}>{section.title}</h2>
+        )}
+        {editing ? (
+          <button className="text-btn danger" onClick={() => {
+            if (!confirm(`Delete section “${section.title}”?`)) return;
+            update((p) => { p.pattern.sections = p.pattern.sections.filter((s) => s.id !== section.id); return p; });
+          }}>Delete section</button>
+        ) : (
+          <span className="muted small">{(() => { const st = sectionStats(section, pattern, progress); return `${st.done} of ${st.total} steps done`; })()}</span>
+        )}
+      </div>
+      <div className="panel">
+        <ol className="steps">
+          {section.steps.map((step, i) => {
+            const applies = stepApplies(step, pattern.sizes, progress.sizeIndex);
+            if (!applies && !editing) return null; // steps for other sizes are hidden
+            return editing ? (
+              <EditStep
+                key={step.id}
+                step={step}
+                onChange={(patch) => editPattern((p) => { Object.assign(p.sections.find((s) => s.id === section.id)!.steps[i], patch); })}
+                onDelete={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.splice(i, 1); })}
+                onAddBelow={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.splice(i + 1, 0, { id: uid('s'), kind: 'instruction', text: '', page: step.page }); })}
+                onMove={(d) => editPattern((p) => {
+                  const steps = p.sections.find((s) => s.id === section.id)!.steps;
+                  const j = i + d;
+                  if (j < 0 || j >= steps.length) return;
+                  [steps[i], steps[j]] = [steps[j], steps[i]];
+                })}
+              />
+            ) : (
+              <StepItem
+                key={step.id}
+                step={step}
+                view={view}
+                applies={applies}
+                isCurrent={current?.id === step.id}
+                onToggle={() => toggle(step.id)}
+                onTally={(n) => update((p) => {
+                  p.progress.repeats[step.id] = n;
+                  const target = repeatTarget(resolved(step, p.pattern, p.progress.sizeIndex));
+                  if (target !== undefined && n >= target) p.progress.done[step.id] = true;
+                  return p;
+                })}
+                onPage={() => openPage(step.page)}
+              />
+            );
+          })}
+          {editing && (
+            <li>
+              <button className="text-btn add" onClick={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.push({ id: uid('s'), kind: 'instruction', text: '', page: 1 }); })}>+ Add step</button>
+            </li>
+          )}
+        </ol>
+        {!editing && sectionStats(section, pattern, progress).pct === 1 && (
+          <div className="celebrate">
+            <strong>{section.title} complete!</strong>
+            {(() => {
+              const next = pattern.sections[pattern.sections.indexOf(section) + 1];
+              return next ? <button className="btn primary sm" onClick={() => jump(next.id)}>Continue to {next.title}</button> : <span>That’s the whole pattern. 🎉</span>;
+            })()}
+          </div>
+        )}
+      </div>
+    </section>
+  );
 
   return (
     <div className="project">
@@ -117,19 +254,19 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
       </div>
 
       <div className="project-body">
-        <nav className="sidebar" aria-label="Pattern sections">
+        <nav className="sidebar" aria-label="Jump to" ref={navRef}>
           {[INFO, SIZING, MATERIALS].map((id) => (
-            <button key={id} className={'nav-item' + (active === id ? ' active' : '')} aria-current={active === id ? 'page' : undefined} onClick={() => go(id)}>
+            <button key={id} className={'nav-item' + (active === id ? ' active' : '')} aria-current={active === id ? 'true' : undefined} onClick={() => jump(id)}>
               {PAGES[id]}
             </button>
           ))}
-          <button className={'nav-item' + (section ? ' active' : '')} onClick={() => firstOpen && go(firstOpen.id)}>Instructions</button>
+          <button className={'nav-item nav-group' + (inInstructions ? ' active' : '')} onClick={() => firstOpen && jump(firstOpen.id)}>Instructions</button>
           <ul className="nav-sections">
             {pattern.sections.map((s) => {
               const st = sectionStats(s, pattern, progress);
               return (
                 <li key={s.id}>
-                  <button className={'nav-sub' + (active === s.id ? ' active' : '')} aria-current={active === s.id ? 'page' : undefined} onClick={() => go(s.id)}>
+                  <button className={'nav-sub' + (active === s.id ? ' active' : '')} aria-current={active === s.id ? 'true' : undefined} onClick={() => jump(s.id)}>
                     <ProgressRing pct={st.pct} />
                     <span>{s.title}</span>
                     <span className="sr-only">{st.done} of {st.total} steps done</span>
@@ -141,110 +278,48 @@ export function ProjectView({ project, pdf, onChange, onBack, onReparse }: Props
               <li><button className="text-btn add" onClick={() => editPattern((p) => { const s: Section = { id: uid('sec'), title: 'New section', steps: [] }; p.sections.push(s); })}>+ Add section</button></li>
             )}
           </ul>
-          <button className={'nav-item' + (active === NOTES ? ' active' : '')} onClick={() => go(NOTES)}>My notes</button>
+          <button className={'nav-item' + (active === NOTES ? ' active' : '')} aria-current={active === NOTES ? 'true' : undefined} onClick={() => jump(NOTES)}>My notes</button>
         </nav>
 
         <main className="main">
-          <div className="main-head">
-            {section && editing ? (
-              <input className="section-input" value={section.title} aria-label="Section title" onChange={(e) => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.title = e.target.value; })} />
-            ) : (
-              <h2>{pageTitle}</h2>
+          <div className="controls">
+            {units && (
+              <div className="seg" role="group" aria-label="Units">
+                <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setProgress({ units: 'metric' })}><span className="long">Centimeters</span><span className="short" aria-hidden="true">CM</span></button>
+                <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setProgress({ units: 'imperial' })}><span className="long">Inches</span><span className="short" aria-hidden="true">IN</span></button>
+              </div>
             )}
-            <div className="controls">
-              {units && (
-                <div className="seg" role="group" aria-label="Units">
-                  <button className={units === 'metric' ? 'on' : ''} aria-pressed={units === 'metric'} onClick={() => setProgress({ units: 'metric' })}><span className="long">Centimeters</span><span className="short" aria-hidden="true">CM</span></button>
-                  <button className={units === 'imperial' ? 'on' : ''} aria-pressed={units === 'imperial'} onClick={() => setProgress({ units: 'imperial' })}><span className="long">Inches</span><span className="short" aria-hidden="true">IN</span></button>
-                </div>
-              )}
-              {pattern.sizes.length > 1 && (
-                <label className="size-select">
-                  <span className="sr-only">Size</span>
-                  <select value={progress.sizeIndex} onChange={(e) => setProgress({ sizeIndex: Number(e.target.value) })}>
-                    {pattern.sizes.map((s, i) => <option key={i} value={i}>Size {s}</option>)}
-                  </select>
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                </label>
-              )}
+            {pattern.sizes.length > 1 && (
+              <label className="size-select">
+                <span className="sr-only">Size</span>
+                <select value={progress.sizeIndex} onChange={(e) => setProgress({ sizeIndex: Number(e.target.value) })}>
+                  {pattern.sizes.map((s, i) => <option key={i} value={i}>Size {s}</option>)}
+                </select>
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </label>
+            )}
+          </div>
+
+          <section id={`blk-${INFO}`} className="block" aria-labelledby="h-intro">
+            <div className="block-head"><h2 id="h-intro">Introduction</h2></div>
+            <div className="panel"><IntroPage view={view} onStart={() => firstOpen && jump(firstOpen.id)} /></div>
+          </section>
+          <section id={`blk-${SIZING}`} className="block" aria-labelledby="h-sizing">
+            <div className="block-head"><h2 id="h-sizing">Sizing</h2></div>
+            <div className="panel"><SizingPage view={view} onSize={(i) => setProgress({ sizeIndex: i })} /></div>
+          </section>
+          <section id={`blk-${MATERIALS}`} className="block" aria-labelledby="h-materials">
+            <div className="block-head"><h2 id="h-materials">Required Materials</h2></div>
+            <div className="panel"><MaterialsPage view={view} onToggleNeed={(key) => toggle(key)} /></div>
+          </section>
+          {pattern.sections.map(renderSection)}
+          <section id={`blk-${NOTES}`} className="block" aria-labelledby="h-notes">
+            <div className="block-head"><h2 id="h-notes">My notes</h2></div>
+            <div className="panel">
+              <textarea className="notes" value={progress.notes} onChange={(e) => setProgress({ notes: e.target.value })} placeholder="Modifications, yarn dye lot, where you left off…" rows={10} aria-label="My notes" />
             </div>
-          </div>
-
-          <div className="panel">
-            {active === INFO && <IntroPage view={view} onStart={() => firstOpen && go(firstOpen.id)} />}
-            {active === SIZING && <SizingPage view={view} onSize={(i) => setProgress({ sizeIndex: i })} />}
-            {active === MATERIALS && <MaterialsPage view={view} onToggleNeed={(key) => toggle(key)} />}
-            {active === NOTES && (
-              <textarea className="notes" value={progress.notes} onChange={(e) => setProgress({ notes: e.target.value })} placeholder="Modifications, yarn dye lot, where you left off…" rows={14} aria-label="My notes" />
-            )}
-            {section && (
-              <>
-                <div className="section-tools">
-                  {editing ? (
-                    <button className="text-btn danger" onClick={() => {
-                      if (!confirm(`Delete section “${section.title}”?`)) return;
-                      update((p) => { p.pattern.sections = p.pattern.sections.filter((s) => s.id !== section.id); p.progress.activeSection = INFO; return p; });
-                    }}>Delete section</button>
-                  ) : (
-                    <span className="muted small">{(() => { const st = sectionStats(section, pattern, progress); return `${st.done} of ${st.total} steps done`; })()}</span>
-                  )}
-                </div>
-                <ol className="steps">
-                  {section.steps.map((step, i) => {
-                    const applies = stepApplies(step, pattern.sizes, progress.sizeIndex);
-                    if (!applies && !editing) return null; // steps for other sizes are hidden
-                    return editing ? (
-                      <EditStep
-                        key={step.id}
-                        step={step}
-                        onChange={(patch) => editPattern((p) => { Object.assign(p.sections.find((s) => s.id === section.id)!.steps[i], patch); })}
-                        onDelete={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.splice(i, 1); })}
-                        onAddBelow={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.splice(i + 1, 0, { id: uid('s'), kind: 'instruction', text: '', page: step.page }); })}
-                        onMove={(d) => editPattern((p) => {
-                          const steps = p.sections.find((s) => s.id === section.id)!.steps;
-                          const j = i + d;
-                          if (j < 0 || j >= steps.length) return;
-                          [steps[i], steps[j]] = [steps[j], steps[i]];
-                        })}
-                      />
-                    ) : (
-                      <StepItem
-                        key={step.id}
-                        step={step}
-                        view={view}
-                        applies={applies}
-                        isCurrent={current?.id === step.id}
-                        onToggle={() => toggle(step.id)}
-                        onTally={(n) => update((p) => {
-                          p.progress.repeats[step.id] = n;
-                          const target = repeatTarget(resolved(step, p.pattern, p.progress.sizeIndex));
-                          if (target !== undefined && n >= target) p.progress.done[step.id] = true;
-                          return p;
-                        })}
-                        onPage={() => openPage(step.page)}
-                      />
-                    );
-                  })}
-                  {editing && (
-                    <li>
-                      <button className="text-btn add" onClick={() => editPattern((p) => { p.sections.find((s) => s.id === section.id)!.steps.push({ id: uid('s'), kind: 'instruction', text: '', page: 1 }); })}>+ Add step</button>
-                    </li>
-                  )}
-                </ol>
-                {!editing && sectionStats(section, pattern, progress).pct === 1 && (
-                  <div className="celebrate">
-                    <strong>{section.title} complete!</strong>
-                    {(() => {
-                      const next = pattern.sections[pattern.sections.indexOf(section) + 1];
-                      return next ? <button className="btn primary sm" onClick={() => go(next.id)}>Continue to {next.title}</button> : <span>That’s the whole pattern. 🎉</span>;
-                    })()}
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+          </section>
         </main>
-
       </div>
       {showPdf && <PdfPane bytes={pdf} page={pdfPage} onClose={closePdf} />}
     </div>
