@@ -267,7 +267,9 @@ mark.sz { background: var(--mark); color: var(--mark-ink); padding: 1px 5px; bor
   .seg button { flex: 1; padding: 8px 10px; font-size: 0.95rem; }
   .size-select select { padding: 12px 48px 12px 16px; font-size: 0.95rem; }
   .size-select svg { right: 16px; }
-  .panel { padding: 18px 14px; min-height: 0; }
+  .panel { padding: 26px 22px; min-height: 0; }
+  .step { padding: 16px 16px; gap: 12px; }
+  .needs label { padding: 12px 14px; }
   .pdf-dialog { width: 100%; }
   .pdf-scroll { padding: 8px; }
   .pdf-title { display: none; }
